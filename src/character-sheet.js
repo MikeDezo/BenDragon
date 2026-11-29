@@ -2695,7 +2695,7 @@ function rollResultBannerHtml() {
       : activeRollResult.individualRolls?.length
         ? `${activeRollResult.diceStr} (${activeRollResult.individualRolls.join(' + ')}) ${bonusStr}`
         : `${activeRollResult.diceStr} ${bonusStr}`;
-    const multiplierDetail = activeRollResult.multiplier > 1 ? ` x ${activeRollResult.multiplier}` : '';
+    const multiplierDetail = activeRollResult.multiplier !== 1 ? ` x ${activeRollResult.multiplier}` : '';
     return `<div class="roll-result-banner banner-red">
       <div class="roll-result-info">
         <div class="roll-result-title">
@@ -2707,7 +2707,7 @@ function rollResultBannerHtml() {
         </div>
       </div>
       <div class="roll-result-outcome outcome-red">
-        ${activeRollResult.multiplier > 1 ? 'Critical Damage' : 'Damage'}: ${activeRollResult.total}
+        ${activeRollResult.multiplier > 1 ? 'Critical Damage' : activeRollResult.multiplier < 1 ? 'Half Damage' : 'Damage'}: ${activeRollResult.total}
       </div>
       <button type="button" class="roll-result-close" id="dismiss-roll-result" title="Dismiss result">&times;</button>
     </div>`;
@@ -3005,7 +3005,7 @@ function displayAndAnnounceDamageResult(weaponName, modLabel, diceStrOrCount, si
     : [`${diceStr} (${rollsText})`];
   if (bonusStr) damageParts.push(bonusStr);
   const damageExpression = damageParts.join(' ');
-  const totalExpression = multiplier > 1
+  const totalExpression = multiplier !== 1
     ? `(${damageExpression}) x ${multiplier} = ${totalDamage}`
     : `${damageExpression} = ${totalDamage}`;
 
@@ -3959,11 +3959,13 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
       </div>
       <!-- Row 3: Standard and Critical Damage -->
       <div class="qa-grid-2">
-        <div class="qa-cell bg-light text-bold rollable-qa-dmg" data-weapon-name="${esc(weaponName)}" data-dice="${finalDiceStr}" data-base-bonus="${totalFlatBonus}" data-mod-label="" data-mod-bonus="0" title="Click to roll Damage: ${finalDiceStr} + ${totalFlatBonus}">
-          Damage: ${finalDiceStr}+${statDmgBonus}+${specPotentialBonus}
+        <div class="qa-cell bg-light text-bold rollable-qa-dmg qa-damage-with-half" data-weapon-name="${esc(weaponName)}" data-dice="${finalDiceStr}" data-base-bonus="${totalFlatBonus}" data-mod-label="" data-mod-bonus="0" title="Click to roll Damage: ${finalDiceStr} + ${totalFlatBonus}">
+          <span>Damage: ${finalDiceStr}+${statDmgBonus}+${specPotentialBonus}</span>
+          <button class="qa-half-damage-btn" type="button" aria-label="Roll half damage" title="Roll half damage">HALF</button>
         </div>
-        <div class="qa-cell bg-crit-red text-bold rollable-qa-dmg" data-weapon-name="${esc(weaponName)}" data-dice="${finalDiceStr}" data-base-bonus="${totalFlatBonus}" data-mod-label="Critical Damage" data-mod-bonus="0" data-multiplier="${criticalMultiplier}" title="Click to roll Critical Damage (x${criticalMultiplier}): ${finalDiceStr} + ${totalFlatBonus}">
-          Critical Damage x${criticalMultiplier}
+        <div class="qa-cell bg-crit-red text-bold rollable-qa-dmg qa-damage-with-half" data-weapon-name="${esc(weaponName)}" data-dice="${finalDiceStr}" data-base-bonus="${totalFlatBonus}" data-mod-label="Critical Damage" data-mod-bonus="0" data-multiplier="${criticalMultiplier}" title="Click to roll Critical Damage (x${criticalMultiplier}): ${finalDiceStr} + ${totalFlatBonus}">
+          <span>Critical Damage x${criticalMultiplier}</span>
+          <button class="qa-half-damage-btn" type="button" aria-label="Roll half critical damage" title="Roll half critical damage">HALF</button>
         </div>
       </div>
       <!-- Row 4: Attack Success Damage Modifiers (4 columns) -->
@@ -6732,13 +6734,18 @@ function bindEvents() {
     btn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      const isHalfDamage = e.target.closest('.qa-half-damage-btn') !== null;
       const weaponName = btn.dataset.weaponName || 'Weapon';
       const dice = btn.dataset.dice || '1D10';
       const baseBonus = parseInt(btn.dataset.baseBonus) || 0;
-      const modLabel = btn.dataset.modLabel || '';
+      const baseModLabel = btn.dataset.modLabel || '';
+      const modLabel = isHalfDamage
+        ? (baseModLabel ? `Half ${baseModLabel}` : 'Half Damage')
+        : baseModLabel;
       const modBonus = parseInt(btn.dataset.modBonus) || 0;
       const parsedMultiplier = parseFloat(btn.dataset.multiplier);
-      const multiplier = Number.isFinite(parsedMultiplier) && parsedMultiplier > 0 ? parsedMultiplier : 1;
+      const multiplier = (Number.isFinite(parsedMultiplier) && parsedMultiplier > 0 ? parsedMultiplier : 1)
+        * (isHalfDamage ? 0.5 : 1);
       rollWeaponDamage(weaponName, dice, baseBonus, modLabel, modBonus, multiplier);
     });
   });

@@ -2279,6 +2279,37 @@ body.col-resizing * {
 .qa-cell.bg-coral { background: #f4cccc; color: #1a1e1b; }
 .qa-cell.bg-light { background: #fdfcf9; color: #1a1e1b; }
 
+.qa-damage-with-half {
+  position: relative;
+  padding-right: 62px;
+}
+
+.qa-half-damage-btn {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  padding: 6px 9px;
+  border: 1px solid currentColor;
+  border-radius: 7px;
+  font: 700 calc(10px * var(--font-scale, 1)) 'DM Mono', monospace;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.qa-cell.bg-light .qa-half-damage-btn {
+  background: #1a1e1b;
+  color: #fdfcf9;
+  border-color: #1a1e1b;
+}
+
+.qa-cell.bg-crit-red .qa-half-damage-btn {
+  background: #ffffff;
+  color: #cc4125;
+  border-color: #ffffff;
+}
+
 .qa-cell.rollable-qa-btn,
 .qa-cell.rollable-qa-ini,
 .qa-cell.rollable-qa-dmg,
