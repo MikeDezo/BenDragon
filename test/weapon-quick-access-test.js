@@ -136,6 +136,9 @@ function getSelectedWeaponDamageInfo(character, weaponSelector = null) {
     'Strength'
   );
 
+  const rawWeaponPotentialBonus = weapon['Potential Bonus'] ?? weapon.potentialBonus ?? weapon[14] ?? weapon['14'];
+  const weaponPotentialBonus = parseInt(rawWeaponPotentialBonus, 10) || 0;
+
   // 5. Dice string
   let diceStr = '1D10';
   if (weapon.Dice && String(weapon.Dice).trim()) {
@@ -188,7 +191,7 @@ function getSelectedWeaponDamageInfo(character, weaponSelector = null) {
     ? weaponQuality
     : (st[damageBonusStatName] ?? (damageBonusStatName === 'Strength' ? numStrength : (damageBonusStatName === 'Fighting' ? numFighting : '6')))) || 0;
   const statDmgBonus = twoHanded ? Math.floor(dmgStatVal * 1.5) : dmgStatVal;
-  const totalFlatBonus = statDmgBonus + specPotentialBonus;
+  const totalFlatBonus = statDmgBonus + specPotentialBonus + weaponPotentialBonus;
 
   let damageExpr = finalDiceStr;
   if (totalFlatBonus > 0) {
@@ -223,6 +226,7 @@ function getSelectedWeaponDamageInfo(character, weaponSelector = null) {
     finalDiceStr,
     statDmgBonus,
     specPotentialBonus,
+    weaponPotentialBonus,
     totalFlatBonus,
     damageExpr
   };
@@ -355,5 +359,26 @@ const res5 = getSelectedWeaponDamageInfo(char5, 0);
 assert.strictEqual(res5.damageBonusStatName, 'Quality', 'Quality should be recognized in a legacy weapon row');
 assert.strictEqual(res5.damageExpr, '1D6 + 12', 'Legacy damage should use the weapon Quality value');
 console.log('✅ Test 5 passed.');
+
+// Test 6: Weapon Potential Bonus is added to damage rolls
+console.log('6. Testing weapon Potential Bonus...');
+const char6 = {
+  data: {
+    stats: { Fighting: '10', Strength: '20' },
+    tables: {
+      Specialisations: [],
+      Weapons: [
+        ['Potential blade', 'Fighting', 'Strength', '1', '2', '3', '1D8', '', '0', '', false, '0', '', '1.5', '7']
+      ]
+    },
+    quickAccessWeaponSlot: 0
+  }
+};
+
+const res6 = getSelectedWeaponDamageInfo(char6, 0);
+assert.strictEqual(res6.weaponPotentialBonus, 7, 'Weapon Potential Bonus should be read from column 14');
+assert.strictEqual(res6.totalFlatBonus, 27, 'Damage flat bonus should include Strength and weapon Potential');
+assert.strictEqual(res6.damageExpr, '1D8 + 27', 'Damage expression should include weapon Potential Bonus');
+console.log('✅ Test 6 passed.');
 
 console.log('🎉 ALL WEAPON QUICK ACCESS DAMAGE TESTS PASSED SUCCESSFULLY!');

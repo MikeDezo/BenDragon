@@ -371,7 +371,7 @@ function parseWeaponsSheet(workbook) {
     if (!name || normalizeKey(name) === 'name' || normalizeKey(name) === 'nom') continue;
 
     // Standard weapon layout array:
-    // [0: Name, 1: Touch Stat, 2: Dmg Stat, 3: Eff Range, 4: Yellow Range, 5: Red Range, 6: Dice, 7: Ammo, 8: Quality, 9: Spec, 10: TwoHanded, 11: TouchBonus, 12: Desc]
+    // [0: Name, 1: Touch Stat, 2: Dmg Stat, 3: Eff Range, 4: Yellow Range, 5: Red Range, 6: Dice, 7: Ammo, 8: Quality, 9: Spec, 10: TwoHanded, 11: TouchBonus, 12: Desc, 13: Critical Multiplier, 14: Potential Bonus]
     const touchStat = String(row[1] ?? 'Fighting').trim();
     const dmgStat = String(row[2] ?? 'Strength').trim();
     const effRange = String(row[3] ?? '').trim();
@@ -396,6 +396,8 @@ function parseWeaponsSheet(workbook) {
     weaponRow[10] = false;
     weaponRow[11] = '0';
     weaponRow[12] = desc;
+    weaponRow[13] = '1.5';
+    weaponRow[14] = '0';
 
     weapons.push(weaponRow);
   }

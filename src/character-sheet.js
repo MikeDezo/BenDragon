@@ -44,7 +44,7 @@ const tables = {
   Skills: ['Name', 'Skill Type', 'Stat', 'CS Level', 'Action Type', 'Focus Cost', 'Description', 'White', 'Green', 'Yellow', 'Red', 'Natural Red', 'Critical Red', 'Specialisation'],
   Spell: ['Name', 'Scell Value', 'Action Type', 'Mana Cost', 'Scells', 'Description', 'Intention', 'White', 'Green', 'Yellow', 'Red', 'Natural Red', 'Critical Red', 'Roll Stat', 'Specialisation'],
   Specialisations: ['Name', 'Actual LVL', 'Touch Bonus', 'Potential Bonus', 'Special Effect', 'Ini Bonus'],
-  Weapons: ['Name', 'Description', 'Specialisation', 'Touch Stat', 'Touch Bonus', 'Damage Bonus Stat', 'Effective Range', 'Yellow Range', 'Red Range', 'Dice', 'Two handed?', 'Quality', 'Critical Multiplier'],
+  Weapons: ['Name', 'Description', 'Specialisation', 'Touch Stat', 'Touch Bonus', 'Damage Bonus Stat', 'Effective Range', 'Yellow Range', 'Red Range', 'Dice', 'Potential Bonus', 'Two handed?', 'Quality', 'Critical Multiplier'],
   Armor: ['Name', 'Physical Protection', 'Energy Protection', 'Quality', 'Rune Slots', 'Runes', 'Description'],
   Inventory: ['Qte', 'Name', 'Description', 'Localisation'],
   Relations: ['Name', 'Race', 'Genre', 'Age', 'Link', 'Relation Type', 'Description'],
@@ -433,7 +433,7 @@ async function sortTable(tableName, columnIndex) {
     }
   }
 
-  const weaponStorageColumns = [0, 12, 9, 1, 11, 2, 3, 4, 5, 6, 10, 8, 13];
+  const weaponStorageColumns = [0, 12, 9, 1, 11, 2, 3, 4, 5, 6, 14, 10, 8, 13];
   const sourceColumnIndex = tableName === 'Weapons' ? weaponStorageColumns[columnIndex] : columnIndex;
 
   rows.sort((rowA, rowB) => {
@@ -887,6 +887,9 @@ function getSelectedWeaponDamageInfo(character, weaponSelector = null) {
     'Strength'
   );
 
+  const rawWeaponPotentialBonus = weapon['Potential Bonus'] ?? weapon.potentialBonus ?? weapon[14] ?? weapon['14'];
+  const weaponPotentialBonus = parseInt(rawWeaponPotentialBonus, 10) || 0;
+
   // 5. Dice string
   let diceStr = '1D10';
   if (weapon.Dice && String(weapon.Dice).trim()) {
@@ -946,7 +949,7 @@ function getSelectedWeaponDamageInfo(character, weaponSelector = null) {
     ? weaponQuality
     : (st[damageBonusStatName] ?? (damageBonusStatName === 'Strength' ? numStrength : (damageBonusStatName === 'Fighting' ? numFighting : '6')))) || 0;
   const statDmgBonus = twoHanded ? Math.floor(dmgStatVal * 1.5) : dmgStatVal;
-  const totalFlatBonus = statDmgBonus + specPotentialBonus;
+  const totalFlatBonus = statDmgBonus + specPotentialBonus + weaponPotentialBonus;
 
   let damageExpr = finalDiceStr;
   if (totalFlatBonus > 0) {
@@ -983,6 +986,7 @@ function getSelectedWeaponDamageInfo(character, weaponSelector = null) {
     criticalMultiplier,
     statDmgBonus,
     specPotentialBonus,
+    weaponPotentialBonus,
     totalFlatBonus,
     damageExpr
   };
@@ -1103,6 +1107,8 @@ function getCharacterStatsMap(character) {
 
   map['WeaponFlatDamage'] = weaponInfo.totalFlatBonus;
   map['WeaponFlatBonus'] = weaponInfo.totalFlatBonus;
+  map['WeaponPotentialBonus'] = weaponInfo.weaponPotentialBonus;
+  map['Weapon Potential Bonus'] = weaponInfo.weaponPotentialBonus;
   map['WeaponDice'] = weaponInfo.finalDiceStr;
   map['WeaponName'] = weaponInfo.weaponName;
   map['WeaponQuality'] = weaponInfo.weaponQuality;
@@ -1275,7 +1281,7 @@ function getCustomRollVariableMap(character, focusCostOverride = quickAccessDepe
       : storedRows && typeof storedRows === 'object'
         ? Object.keys(storedRows).sort((a, b) => Number(a) - Number(b)).map((key) => storedRows[key])
         : [];
-    const weaponStorageColumns = [0, 12, 9, 1, 11, 2, 3, 4, 5, 6, 10, 8, 13];
+    const weaponStorageColumns = [0, 12, 9, 1, 11, 2, 3, 4, 5, 6, 14, 10, 8, 13];
     rows.forEach((row, rowIndex) => {
       if (!row || typeof row !== 'object') return;
       const rowName = String(Array.isArray(row) ? row[0] : (row.Name ?? row.name ?? row[0] ?? '')).trim() || `Row ${rowIndex + 1}`;
@@ -3939,6 +3945,7 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
   const finalDiceStr = weaponInfo.finalDiceStr;
   const statDmgBonus = weaponInfo.statDmgBonus;
   const specPotentialBonus = weaponInfo.specPotentialBonus;
+  const weaponPotentialBonus = weaponInfo.weaponPotentialBonus;
   const totalFlatBonus = weaponInfo.totalFlatBonus;
   const criticalMultiplier = weaponInfo.criticalMultiplier;
   const twoHanded = weaponInfo.twoHanded;
@@ -3968,7 +3975,7 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
       <!-- Row 3: Standard and Critical Damage -->
       <div class="qa-grid-2">
         <div class="qa-cell bg-light text-bold rollable-qa-dmg qa-damage-with-half" data-weapon-name="${esc(weaponName)}" data-dice="${finalDiceStr}" data-base-bonus="${totalFlatBonus}" data-mod-label="" data-mod-bonus="0" title="Click to roll Damage: ${finalDiceStr} + ${totalFlatBonus}">
-          <span>Damage: ${finalDiceStr}+${statDmgBonus}+${specPotentialBonus}</span>
+          <span>Damage: ${finalDiceStr}+${statDmgBonus}+${specPotentialBonus}+${weaponPotentialBonus}</span>
           <button class="qa-half-damage-btn" type="button" aria-label="Roll half damage" title="Roll half damage">HALF</button>
         </div>
         <div class="qa-cell bg-crit-red text-bold rollable-qa-dmg qa-damage-with-half" data-weapon-name="${esc(weaponName)}" data-dice="${finalDiceStr}" data-base-bonus="${totalFlatBonus}" data-mod-label="Critical Damage" data-mod-bonus="0" data-multiplier="${criticalMultiplier}" title="Click to roll Critical Damage (x${criticalMultiplier}): ${finalDiceStr} + ${totalFlatBonus}">
@@ -5042,7 +5049,7 @@ function tablePage(name, character) {
     : name === 'Spell'
       ? [0, 13, ...headers.map((_, index) => index).filter((index) => index !== 0 && index !== 13)]
       : headers.map((_, index) => index);
-  const weaponStorageColumns = [0, 12, 9, 1, 11, 2, 3, 4, 5, 6, 10, 8, 13];
+  const weaponStorageColumns = [0, 12, 9, 1, 11, 2, 3, 4, 5, 6, 14, 10, 8, 13];
   const canDeleteRows = ['Skills', 'Spell', 'Specialisations', 'Weapons', 'Armor', 'Inventory', 'Relations', 'Monture', 'Note du joueur', 'Unique Power'].includes(name);
 
   const tableClass = name === 'Action Types'
@@ -5145,6 +5152,9 @@ function tablePage(name, character) {
       return `<td>${editableSelect(path, val, specialisationNames, 'cell-input cell-select')}</td>`;
     }
     if (name === 'Weapons' && header === 'Touch Bonus') {
+      return `<td>${editableInteger(path, val)}</td>`;
+    }
+    if (name === 'Weapons' && header === 'Potential Bonus') {
       return `<td>${editableInteger(path, val)}</td>`;
     }
     if (name === 'Weapons' && header === 'Critical Multiplier') {
