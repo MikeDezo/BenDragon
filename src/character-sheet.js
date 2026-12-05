@@ -683,6 +683,10 @@ const specialisationLevels = {
 function getSpecialisationTouchBonus(character, specialisationName) {
   const requestedName = String(specialisationName ?? '').trim();
   if (!requestedName) return 0;
+  const resolvedName = requestedName.toLowerCase() === 'selected weapon'
+    ? String(getSelectedWeaponDamageInfo(character)?.specName ?? '').trim()
+    : requestedName;
+  if (!resolvedName) return 0;
 
   const stored = character?.data?.tables?.Specialisations;
   const rows = Array.isArray(stored)
@@ -694,7 +698,7 @@ function getSpecialisationTouchBonus(character, specialisationName) {
     const name = String(Array.isArray(candidate)
       ? candidate[0]
       : (candidate?.[0] ?? candidate?.Name ?? candidate?.name ?? '')).trim();
-    return name && name.toLowerCase() === requestedName.toLowerCase();
+    return name && name.toLowerCase() === resolvedName.toLowerCase();
   });
   if (!row) return 0;
 
@@ -1084,6 +1088,43 @@ function getCharacterStatsMap(character) {
       map[`${v}_IB`] = ib;
     });
   });
+
+  const selectedWeaponInfo = getSelectedWeaponDamageInfo(character);
+  const selectedWeaponSpecName = String(selectedWeaponInfo?.specName ?? '').trim();
+  if (selectedWeaponSpecName) {
+    const selectedSpecRow = rawSpecs.find((row) => {
+      if (!row) return false;
+      const name = String(Array.isArray(row) ? row[0] : (row[0] ?? row.Name ?? row.name ?? '')).trim();
+      return name.toLowerCase() === selectedWeaponSpecName.toLowerCase();
+    });
+    if (selectedSpecRow) {
+      const level = String(Array.isArray(selectedSpecRow)
+        ? selectedSpecRow[1]
+        : (selectedSpecRow[1] ?? selectedSpecRow['Actual LVL'] ?? selectedSpecRow.level ?? '')).trim();
+      const cfg = specialisationLevels[level] || specialisationLevels.Unspecialised || { touch: '0', potential: '0', ini: '0' };
+      const rawTouch = Array.isArray(selectedSpecRow)
+        ? selectedSpecRow[2]
+        : (selectedSpecRow[2] ?? selectedSpecRow['Touch Bonus'] ?? selectedSpecRow.touchBonus);
+      const rawPotential = Array.isArray(selectedSpecRow)
+        ? selectedSpecRow[3]
+        : (selectedSpecRow[3] ?? selectedSpecRow['Potential Bonus'] ?? selectedSpecRow.potentialBonus);
+      const rawIni = Array.isArray(selectedSpecRow)
+        ? selectedSpecRow[5]
+        : (selectedSpecRow[5] ?? selectedSpecRow['Ini Bonus'] ?? selectedSpecRow.iniBonus);
+      const touch = rawTouch !== undefined && rawTouch !== '' && !isNaN(parseInt(rawTouch, 10))
+        ? parseInt(rawTouch, 10)
+        : parseInt(cfg.touch, 10) || 0;
+      const potential = rawPotential !== undefined && rawPotential !== '' && !isNaN(parseInt(rawPotential, 10))
+        ? parseInt(rawPotential, 10)
+        : parseInt(cfg.potential, 10) || 0;
+      const ini = rawIni !== undefined && rawIni !== '' && !isNaN(parseInt(rawIni, 10))
+        ? parseInt(rawIni, 10)
+        : parseInt(cfg.ini, 10) || 0;
+      map['Selected Weapon Touch Bonus'] = touch;
+      map['Selected Weapon Potential Bonus'] = potential;
+      map['Selected Weapon Ini Bonus'] = ini;
+    }
+  }
 
   const weaponInfo = getSelectedWeaponDamageInfo(character);
   const dmgExpr = weaponInfo.damageExpr;
@@ -5113,7 +5154,10 @@ function tablePage(name, character) {
       return `<td>${editableSelect(path, val, stats, 'cell-input cell-select')}</td>`;
     }
     if ((name === 'Skills' && header === 'Specialisation') || (name === 'Spell' && header === 'Specialisation')) {
-      return `<td>${editableSelect(path, val, specialisationNames, 'cell-input cell-select')}</td>`;
+      const specialisationOptions = name === 'Skills'
+        ? [...specialisationNames, 'Selected Weapon'].filter((option, index, options) => options.indexOf(option) === index)
+        : specialisationNames;
+      return `<td>${editableSelect(path, val, specialisationOptions, 'cell-input cell-select')}</td>`;
     }
     if (name === 'Weapons' && header === 'Touch Stat') {
       return `<td>${editableSelect(path, val, weaponStatOptions, 'cell-input cell-select')}</td>`;
