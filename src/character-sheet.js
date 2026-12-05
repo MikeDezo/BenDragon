@@ -1134,6 +1134,14 @@ function getCharacterStatsMap(character) {
   return map;
 }
 
+function getSkillTypeColor(skillType) {
+  const normalizedType = String(skillType || '').trim().toLowerCase();
+  if (normalizedType === 'hors-combat') return '#d9ead3';
+  if (normalizedType === 'combat') return '#f4cccc';
+  if (normalizedType === 'passive') return '#cfe2f3';
+  return '#fffdf4';
+}
+
 function getSkillFocusCostValue(character, skillRowIndex = null, focusCostOverride = quickAccessDependentFocusCost) {
   const rows = character?.data?.tables?.Skills;
   const skillRows = Array.isArray(rows)
@@ -3984,10 +3992,16 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
   }
   const skillOptionsHtml = rawSkills.length === 0
     ? '<option value="0">-- No skills in Skills tab --</option>'
-    : rawSkills.map((s, sIdx) => `<option value="${sIdx}" ${sIdx === selectedSkillIdx ? 'selected' : ''}>${esc(getTableCell(s, tables.Skills, 0) || `Skill ${sIdx + 1}`)}</option>`).join('');
+    : rawSkills.map((s, sIdx) => {
+      const skillType = String(getTableCell(s, tables.Skills, 1) || '').trim();
+      const skillTypeColor = getSkillTypeColor(skillType);
+      return `<option value="${sIdx}" data-skill-type="${esc(skillType)}" style="background-color: ${skillTypeColor};" ${sIdx === selectedSkillIdx ? 'selected' : ''}>${esc(getTableCell(s, tables.Skills, 0) || `Skill ${sIdx + 1}`)}</option>`;
+    }).join('');
 
   const skill = (rawSkills.length > 0 && rawSkills[selectedSkillIdx]) ? rawSkills[selectedSkillIdx] : [];
   const skillName = getTableCell(skill, tables.Skills, 0) || (rawSkills.length > 0 ? `Skill ${selectedSkillIdx + 1}` : 'Skill');
+  const selectedSkillType = String(getTableCell(skill, tables.Skills, 1) || '').trim();
+  const selectedSkillTypeColor = getSkillTypeColor(selectedSkillType);
   const skillFocusCost = getTableCell(skill, tables.Skills, 5);
   const isDependentFocusCost = String(skillFocusCost ?? '').trim().toLowerCase() === 'depend';
   const resolvedFocusCost = isDependentFocusCost
@@ -4021,7 +4035,7 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
       <div class="qa-sub-header qa-skill-sub-header">
         <label class="qa-weapon-label">
           <span class="qa-quick-access-cost">Focus cost: ${esc(skillFocusCostLabel)}</span>
-          <select class="qa-weapon-select qa-skill-select" data-qa-slot="0">
+          <select class="qa-weapon-select qa-skill-select" data-qa-slot="0" style="background-color: ${selectedSkillTypeColor};">
             ${skillOptionsHtml}
           </select>
         </label>

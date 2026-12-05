@@ -54,6 +54,7 @@ const formulaTables = {
   'Note du joueur': ['Note'],
   'Unique Power': ['Name', 'Description', 'Cost']
 };
+const getSkillTypeColor = loadFunction('getSkillTypeColor', 'getSkillFocusCostValue');
 const getSkillFocusCostValue = loadFunction('getSkillFocusCostValue', 'getCustomRollVariableMap', {
   quickAccessDependentFocusCost: null
 });
@@ -214,6 +215,11 @@ const quickAccessSkillMarkup = source.slice(
   source.indexOf('const skillsTableHtml = `'),
   source.indexOf('let selectedSpellIdx', source.indexOf('const skillsTableHtml = `'))
 );
+assert.equal(getSkillTypeColor('Hors-Combat'), '#d9ead3');
+assert.equal(getSkillTypeColor('Combat'), '#f4cccc');
+assert.equal(getSkillTypeColor('Passive'), '#cfe2f3');
+assert.match(source, /<option value="\$\{sIdx\}".*style="background-color: \$\{skillTypeColor\};"/);
+assert.match(source, /<select class="qa-weapon-select qa-skill-select".*style="background-color: \$\{selectedSkillTypeColor\};"/);
 assert.equal(
   (quickAccessSkillMarkup.match(/data-focus-cost-dependent="\$\{isDependentFocusCost\}"[^>]+data-target-tier="(?:standard|green|yellow|red)"/g) || []).length,
   4,
