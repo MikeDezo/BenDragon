@@ -332,6 +332,17 @@ assert.strictEqual(independentlyScaled.flatBonus, 144);
 const precedence = parseDiceAndModifiers('3D10 + 4 * 5 - 6 / 2');
 assert.strictEqual(precedence.flatBonus, 17);
 
+const translatedDiceCount = translateFormula('(Fgt/10)D6 * 2', { Fgt: 30 });
+const translatedDiceCountParsed = parseDiceAndModifiers(translatedDiceCount);
+assert.strictEqual(translatedDiceCount, '(3D6) * 2');
+assert.strictEqual(translatedDiceCountParsed.diceGroups[0].count, 3);
+assert.strictEqual(translatedDiceCountParsed.diceGroups[0].coefficient, 2);
+assert.strictEqual(translatedDiceCountParsed.flatBonus, 0);
+const directDiceMultiplication = parseDiceAndModifiers('1D6 * 2');
+assert.strictEqual(directDiceMultiplication.diceGroups[0].count, 1);
+assert.strictEqual(directDiceMultiplication.diceGroups[0].coefficient, 2);
+assert.deepStrictEqual(directDiceMultiplication.diceGroups[0].multiplierSteps, [{ operator: '*', value: 2 }]);
+
 const repeatedMultiplier = parseDiceAndModifiers('1D2 * 1.5 * 2').diceGroups[0];
 assert.deepStrictEqual(repeatedMultiplier.multiplierSteps, [
   { operator: '*', value: 1.5 },
