@@ -1186,6 +1186,7 @@ function getSkillTypeColor(skillType) {
   if (normalizedType === 'hors-combat') return '#d9ead3';
   if (normalizedType === 'combat') return '#f4cccc';
   if (normalizedType === 'passive') return '#cfe2f3';
+  if (normalizedType === 'defense') return '#0e2246';
   return '#fffdf4';
 }
 
@@ -4018,13 +4019,15 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
     : rawSkills.map((s, sIdx) => {
       const skillType = String(getTableCell(s, tables.Skills, 1) || '').trim();
       const skillTypeColor = getSkillTypeColor(skillType);
-      return `<option value="${sIdx}" data-skill-type="${esc(skillType)}" style="background-color: ${skillTypeColor};" ${sIdx === selectedSkillIdx ? 'selected' : ''}>${esc(getTableCell(s, tables.Skills, 0) || `Skill ${sIdx + 1}`)}</option>`;
+      const skillTypeTextColor = getContrastTextColor(skillTypeColor);
+      return `<option value="${sIdx}" data-skill-type="${esc(skillType)}" style="background-color: ${skillTypeColor}; color: ${skillTypeTextColor};" ${sIdx === selectedSkillIdx ? 'selected' : ''}>${esc(getTableCell(s, tables.Skills, 0) || `Skill ${sIdx + 1}`)}</option>`;
     }).join('');
 
   const skill = (rawSkills.length > 0 && rawSkills[selectedSkillIdx]) ? rawSkills[selectedSkillIdx] : [];
   const skillName = getTableCell(skill, tables.Skills, 0) || (rawSkills.length > 0 ? `Skill ${selectedSkillIdx + 1}` : 'Skill');
   const selectedSkillType = String(getTableCell(skill, tables.Skills, 1) || '').trim();
   const selectedSkillTypeColor = getSkillTypeColor(selectedSkillType);
+  const selectedSkillTypeTextColor = getContrastTextColor(selectedSkillTypeColor);
   const skillFocusCost = getTableCell(skill, tables.Skills, 5);
   const isDependentFocusCost = String(skillFocusCost ?? '').trim().toLowerCase() === 'depend';
   const resolvedFocusCost = isDependentFocusCost
@@ -4058,7 +4061,7 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
       <div class="qa-sub-header qa-skill-sub-header">
         <label class="qa-weapon-label">
           <span class="qa-quick-access-cost">Focus cost: ${esc(skillFocusCostLabel)}</span>
-          <select class="qa-weapon-select qa-skill-select" data-qa-slot="0" style="background-color: ${selectedSkillTypeColor};">
+          <select class="qa-weapon-select qa-skill-select" data-qa-slot="0" style="background-color: ${selectedSkillTypeColor}; color: ${selectedSkillTypeTextColor};">
             ${skillOptionsHtml}
           </select>
         </label>
@@ -5044,7 +5047,7 @@ function tablePage(name, character) {
   const weaponStatOptions = ['Fighting', 'Strength', 'Agility', 'Endurance', 'Speed', 'Intelligence', 'Wisdom', 'Intuition', 'Psyche'];
   const weaponDamageBonusOptions = [...weaponStatOptions, 'Quality'];
   const specialisationLevelOptions = ['Unspecialised', 'Novice', 'Apprentice', 'Adept', 'Expert', 'Master'];
-  const skillTypeOptions = ['Combat', 'Hors-Combat', 'Passive'];
+  const skillTypeOptions = ['Combat', 'Hors-Combat', 'Passive', 'Defense'];
   const skillStatOptions = ['Fighting', 'Strength', 'Agility', 'Endurance', 'Speed', 'Intelligence', 'Wisdom', 'Intuition', 'Psyche', 'Depend'];
   const actionTypeOptions = ['Normal', 'Free'];
   const storedSpecialisationRows = character.data.tables.Specialisations;
@@ -5109,7 +5112,7 @@ function tablePage(name, character) {
   return `<section><h2 class="section-title">${esc(name)}</h2><div class="table-wrap"><table class="sheet-table${tableClass}"><thead><tr>${headersHtml}${actionsTh}</tr></thead><tbody>${rows.map((row, rowIndex) => {
     const skillType = String(Array.isArray(row) ? row[1] : (row?.['Skill Type'] ?? row?.[1] ?? '')).trim().toLowerCase();
     const skillTypeClass = name === 'Skills'
-      ? (skillType === 'hors-combat' ? 'skill-type-hors-combat' : skillType === 'combat' ? 'skill-type-combat' : skillType === 'passive' ? 'skill-type-passive' : '')
+      ? (skillType === 'hors-combat' ? 'skill-type-hors-combat' : skillType === 'combat' ? 'skill-type-combat' : skillType === 'passive' ? 'skill-type-passive' : skillType === 'defense' ? 'skill-type-defense' : '')
       : '';
     const rowFormulaVariables = tableFormulaVariables && name === 'Skills'
       ? { ...tableFormulaVariables, focus_cost: getSkillFocusCostValue(character, rowIndex) }
@@ -6882,11 +6885,12 @@ function bindEvents() {
       const pathParts = input.dataset.path?.split('.');
       if (activeTab === 'Skills' && pathParts?.[0] === 'tables' && pathParts[1] === 'Skills' && pathParts[3] === '1') {
         const row = input.closest('tr');
-        row?.classList.remove('skill-type-hors-combat', 'skill-type-combat', 'skill-type-passive');
+        row?.classList.remove('skill-type-hors-combat', 'skill-type-combat', 'skill-type-passive', 'skill-type-defense');
         const skillTypeClass = {
           'Hors-Combat': 'skill-type-hors-combat',
           Combat: 'skill-type-combat',
-          Passive: 'skill-type-passive'
+          Passive: 'skill-type-passive',
+          Defense: 'skill-type-defense'
         }[input.value.trim()];
         if (skillTypeClass) row?.classList.add(skillTypeClass);
       }

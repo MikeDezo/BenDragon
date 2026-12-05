@@ -225,6 +225,7 @@ const quickAccessSkillMarkup = source.slice(
 assert.equal(getSkillTypeColor('Hors-Combat'), '#d9ead3');
 assert.equal(getSkillTypeColor('Combat'), '#f4cccc');
 assert.equal(getSkillTypeColor('Passive'), '#cfe2f3');
+assert.equal(getSkillTypeColor('Defense'), '#0e2246');
 const selectedWeaponSpecialisationCharacter = {
   data: {
     quickAccessWeaponSlot: 0,
@@ -236,8 +237,8 @@ const selectedWeaponSpecialisationCharacter = {
 };
 assert.equal(getSpecialisationTouchBonus(selectedWeaponSpecialisationCharacter, 'Selected Weapon'), 12);
 assert.match(source, /name === 'Skills'\s*\n\s*\? \[\.\.\.specialisationNames, 'Selected Weapon'\]/);
-assert.match(source, /<option value="\$\{sIdx\}".*style="background-color: \$\{skillTypeColor\};"/);
-assert.match(source, /<select class="qa-weapon-select qa-skill-select".*style="background-color: \$\{selectedSkillTypeColor\};"/);
+assert.match(source, /<option value="\$\{sIdx\}".*style="background-color: \$\{skillTypeColor\};.*color: \$\{skillTypeTextColor\};"/);
+assert.match(source, /<select class="qa-weapon-select qa-skill-select".*style="background-color: \$\{selectedSkillTypeColor\};.*color: \$\{selectedSkillTypeTextColor\};"/);
 assert.doesNotMatch(source, /Defense menu|data-qa-universal-roll="Dodge"|data-qa-universal-roll="Pary"|data-qa-universal-roll="Block"/);
 assert.equal(
   (quickAccessSkillMarkup.match(/data-focus-cost-dependent="\$\{isDependentFocusCost\}"[^>]+data-target-tier="(?:standard|green|yellow|red)"/g) || []).length,
