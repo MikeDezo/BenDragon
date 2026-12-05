@@ -240,6 +240,7 @@ assert.match(source, /name === 'Skills'\s*\n\s*\? \[\.\.\.specialisationNames, '
 assert.match(source, /<option value="\$\{sIdx\}".*style="background-color: \$\{skillTypeColor\};.*color: \$\{skillTypeTextColor\};"/);
 assert.match(source, /<select class="qa-weapon-select qa-skill-select".*style="background-color: \$\{selectedSkillTypeColor\};.*color: \$\{selectedSkillTypeTextColor\};"/);
 assert.doesNotMatch(source, /Defense menu|data-qa-universal-roll="Dodge"|data-qa-universal-roll="Pary"|data-qa-universal-roll="Block"/);
+assert.doesNotMatch(source, /Attack Success Damage Modifiers|Block \(\+10\)|Yellow Block|Natural Red Block/);
 assert.equal(
   (quickAccessSkillMarkup.match(/data-focus-cost-dependent="\$\{isDependentFocusCost\}"[^>]+data-target-tier="(?:standard|green|yellow|red)"/g) || []).length,
   4,
