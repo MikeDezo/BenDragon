@@ -3185,19 +3185,10 @@ async function rollWeaponDamage(weaponName, diceString, baseBonus, modLabel = ''
   let diceCounts = { d1: 0, d2: 0, d3: 0, d4: 0, d6: 0, d8: 0, d10: 0, d12: 0, d20: 0, d100: 0, dF: 0 };
 
   if (formulaDiceGroups) {
-    diceGroups = formulaDiceGroups.map((group) => {
-      const steps = Array.isArray(group.multiplierSteps) ? group.multiplierSteps : [];
-      const allIntegerMultipliers = steps.length > 0
-        && steps.every((step) => step.operator === '*' && Number.isInteger(Number(step.value)) && Number(step.value) > 0);
-      if (!allIntegerMultipliers) return { ...group };
-      const multiplier = steps.reduce((total, step) => total * Number(step.value), 1);
-      return {
-        ...group,
-        count: (Number(group.count) || 1) * multiplier,
-        coefficient: 1,
-        multiplierSteps: []
-      };
-    });
+    diceGroups = formulaDiceGroups.map((group) => ({
+      ...group,
+      multiplierSteps: Array.isArray(group.multiplierSteps) ? group.multiplierSteps : []
+    }));
     diceStringRepr = diceGroups.map((group, index) => {
       const sign = group.sign < 0 ? '-' : '+';
       const prefix = index === 0 ? (sign === '-' ? '-' : '') : ` ${sign} `;

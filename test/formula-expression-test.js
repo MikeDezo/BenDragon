@@ -342,6 +342,14 @@ const directDiceMultiplication = parseDiceAndModifiers('1D6 * 2');
 assert.strictEqual(directDiceMultiplication.diceGroups[0].count, 1);
 assert.strictEqual(directDiceMultiplication.diceGroups[0].coefficient, 2);
 assert.deepStrictEqual(directDiceMultiplication.diceGroups[0].multiplierSteps, [{ operator: '*', value: 2 }]);
+assert.doesNotMatch(
+  source.slice(
+    source.indexOf('async function rollWeaponDamage'),
+    source.indexOf('function parseDiceAndModifiers')
+  ),
+  /count:\s*\(Number\(group\.count\).*?\)\s*\*/,
+  'Integer dice multipliers must not increase the number of dice in formula rolls'
+);
 
 const repeatedMultiplier = parseDiceAndModifiers('1D2 * 1.5 * 2').diceGroups[0];
 assert.deepStrictEqual(repeatedMultiplier.multiplierSteps, [
