@@ -220,6 +220,7 @@ assert.equal(getSkillTypeColor('Combat'), '#f4cccc');
 assert.equal(getSkillTypeColor('Passive'), '#cfe2f3');
 assert.match(source, /<option value="\$\{sIdx\}".*style="background-color: \$\{skillTypeColor\};"/);
 assert.match(source, /<select class="qa-weapon-select qa-skill-select".*style="background-color: \$\{selectedSkillTypeColor\};"/);
+assert.doesNotMatch(source, /Defense menu|data-qa-universal-roll="Dodge"|data-qa-universal-roll="Pary"|data-qa-universal-roll="Block"/);
 assert.equal(
   (quickAccessSkillMarkup.match(/data-focus-cost-dependent="\$\{isDependentFocusCost\}"[^>]+data-target-tier="(?:standard|green|yellow|red)"/g) || []).length,
   4,

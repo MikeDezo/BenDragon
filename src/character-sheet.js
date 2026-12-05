@@ -3901,31 +3901,6 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
     return matchingEntry?.[1];
   };
 
-  const defenseTableHtml = `
-    <div class="qa-table-card">
-      <div class="qa-table-header text-bold">Defense menu</div>
-      <div class="qa-grid-4">
-        <!-- Row 1: Dodge (Agility) -->
-        <div class="qa-cell bg-gray rollable-qa-btn" data-qa-universal-roll="Dodge" data-stat-name="Agility" data-stat-val="${numAgility}" data-target-tier="standard" title="Roll Standard Dodge (Agility: ${numAgility})">Dodge</div>
-        <div class="qa-cell bg-green rollable-qa-btn" data-qa-universal-roll="Dodge" data-stat-name="Agility" data-stat-val="${numAgility}" data-target-tier="green" title="Roll Dodge [Target: Green] (Agility: ${numAgility})">Green</div>
-        <div class="qa-cell bg-yellow rollable-qa-btn" data-qa-universal-roll="Dodge" data-stat-name="Agility" data-stat-val="${numAgility}" data-target-tier="yellow" title="Roll Dodge [Target: Yellow] (Agility: ${numAgility})">Yellow</div>
-        <div class="qa-cell bg-red rollable-qa-btn" data-qa-universal-roll="Dodge" data-stat-name="Agility" data-stat-val="${numAgility}" data-target-tier="red" title="Roll Dodge [Target: Red] (Agility: ${numAgility})">Red</div>
-
-        <!-- Row 2: Pary (Fighting) -->
-        <div class="qa-cell bg-gray rollable-qa-btn" data-qa-universal-roll="Pary" data-stat-name="Fighting" data-stat-val="${numFighting}" data-target-tier="standard" title="Roll Standard Pary (Fighting: ${numFighting})">Pary</div>
-        <div class="qa-cell bg-green rollable-qa-btn" data-qa-universal-roll="Pary" data-stat-name="Fighting" data-stat-val="${numFighting}" data-target-tier="green" title="Roll Pary [Target: Green] (Fighting: ${numFighting})">Green</div>
-        <div class="qa-cell bg-yellow rollable-qa-btn" data-qa-universal-roll="Pary" data-stat-name="Fighting" data-stat-val="${numFighting}" data-target-tier="yellow" title="Roll Pary [Target: Yellow] (Fighting: ${numFighting})">Yellow</div>
-        <div class="qa-cell bg-red rollable-qa-btn" data-qa-universal-roll="Pary" data-stat-name="Fighting" data-stat-val="${numFighting}" data-target-tier="red" title="Roll Pary [Target: Red] (Fighting: ${numFighting})">Red</div>
-
-        <!-- Row 3: Block (Fighting) -->
-        <div class="qa-cell bg-gray rollable-qa-btn" data-qa-universal-roll="Block" data-stat-name="Fighting" data-stat-val="${numFighting}" data-target-tier="standard" title="Roll Standard Block (Fighting: ${numFighting})">Block</div>
-        <div class="qa-cell bg-green rollable-qa-btn" data-qa-universal-roll="Block" data-stat-name="Fighting" data-stat-val="${numFighting}" data-target-tier="green" title="Roll Block [Target: Green] (Fighting: ${numFighting})">Green</div>
-        <div class="qa-cell bg-yellow rollable-qa-btn" data-qa-universal-roll="Block" data-stat-name="Fighting" data-stat-val="${numFighting}" data-target-tier="yellow" title="Roll Block [Target: Yellow] (Fighting: ${numFighting})">Yellow</div>
-        <div class="qa-cell bg-red rollable-qa-btn" data-qa-universal-roll="Block" data-stat-name="Fighting" data-stat-val="${numFighting}" data-target-tier="red" title="Roll Block [Target: Red] (Fighting: ${numFighting})">Red</div>
-      </div>
-    </div>
-  `;
-
   let selectedWIdx = character.data.quickAccessWeaponSlot ?? (Array.isArray(character.data.quickAccessWeaponSlots) ? character.data.quickAccessWeaponSlots[0] : 0);
   if (selectedWIdx === undefined || selectedWIdx < 0 || (rawWeapons.length > 0 && selectedWIdx >= rawWeapons.length)) {
     selectedWIdx = 0;
@@ -4140,8 +4115,6 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
           <label><input type="checkbox" class="qa-d100-mode" data-qa-d100-mode="malchance" ${quickAccessD100Mode === 'malchance' ? 'checked' : ''}> Effet malchance</label>
         </div>
       </div>
-      ${defenseTableHtml}
-      <div class="qa-separator"></div>
       ${weaponTableHtml}
       <div class="qa-separator"></div>
       ${skillsTableHtml}
