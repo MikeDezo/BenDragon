@@ -8,7 +8,7 @@ import wowUrl from '../sounds/wow.mp3';
 const tabs = [
   'Infos', 'Stats', 'Action Types', 'Skills', 'Spell', 'Specialisations',
   'Weapons', 'Armor', 'Inventory', 'Currency', 'Relations', 'Monture', 'Note du joueur',
-  'Unique Power', 'Custom Roll'
+  'Unique Power', 'Custom Roll', 'DM note'
 ];
 
 // Proactively purge any legacy character sheet data from browser storage / cache
@@ -52,6 +52,7 @@ const tables = {
   Relations: ['Name', 'Race', 'Genre', 'Age', 'Link', 'Relation Type', 'Description'],
   Monture: ['Name', 'Type', 'Speed', 'Armor', 'Notes'],
   'Note du joueur': ['Note'],
+  'DM note': ['Note'],
   'Unique Power': ['Name', 'Description', 'Cost']
 };
 
@@ -119,12 +120,48 @@ let state = { characters: {}, assignments: {}, rollHistory: [], initiativeTracke
 let user = { id: 'local-player', name: 'Local Player', role: 'GM' };
 let players = [];
 let activeCharacterId = null;
+let sharedDmNoteRows = [{}];
+
+function normalizeDmNoteRows(rows) {
+  if (Array.isArray(rows)) return rows;
+  if (rows && typeof rows === 'object') {
+    return Object.keys(rows).sort((a, b) => Number(a) - Number(b)).map((key) => rows[key]);
+  }
+  return [{}];
+}
+
+function syncDmNoteRows(characters, rows, updatedAt = Date.now()) {
+  const normalizedRows = normalizeDmNoteRows(rows);
+  const serializedRows = JSON.stringify(normalizedRows);
+  Object.values(characters || {}).forEach((character) => {
+    if (!character) return;
+    character.data ??= {};
+    character.data.tables ??= {};
+    if (JSON.stringify(character.data.tables['DM note']) === serializedRows) return;
+    character.data.tables['DM note'] = JSON.parse(serializedRows);
+    if (Number.isFinite(updatedAt)) character.updatedAt = updatedAt;
+  });
+  return normalizedRows;
+}
+
+function setSharedDmNotes(rows, updatedAt = Date.now()) {
+  sharedDmNoteRows = normalizeDmNoteRows(rows);
+  sharedDmNoteRows = syncDmNoteRows(state.characters, sharedDmNoteRows, updatedAt);
+}
+
+function initializeSharedDmNotesFromCharacters() {
+  const source = Object.values(state.characters || {})
+    .filter((character) => character?.data?.tables?.['DM note'] !== undefined)
+    .sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0))[0];
+  sharedDmNoteRows = normalizeDmNoteRows(source?.data?.tables?.['DM note']);
+  syncDmNoteRows(state.characters, sharedDmNoteRows, null);
+}
 
 function getAvailableTabs() {
   if (user.role === 'GM') {
     return ['Rolls & Ini', ...tabs];
   }
-  return tabs;
+  return tabs.filter((tab) => tab !== 'DM note');
 }
 
 function updateUserRole(newRole, newName) {
@@ -136,6 +173,10 @@ function updateUserRole(newRole, newName) {
   if (newName && user.name !== newName) {
     user.name = newName;
     changed = true;
+  }
+
+  if (user.role !== 'GM' && activeTab === 'DM note') {
+    activeTab = 'Infos';
   }
 
   if (user.role !== 'GM') {
@@ -219,7 +260,8 @@ const blankCharacter = (name = 'New Character') => ({
         ],
         {}
       ],
-      'Note du joueur': [{}]
+      'Note du joueur': [{}],
+      'DM note': [{}]
     },
     currency: { boreal: '0', fleuron: '0', fleuronRoyal: '0' },
     powerThemes: [
@@ -4950,7 +4992,7 @@ function tablePage(name, character) {
       ? storedRows
       : storedRows && typeof storedRows === 'object'
         ? Object.keys(storedRows).sort((a, b) => Number(a) - Number(b)).map((key) => storedRows[key])
-        : Array.from({ length: name === 'Note du joueur' ? 1 : DEFAULT_TABLE_ROWS }, () => ({}));
+        : Array.from({ length: ['Note du joueur', 'DM note'].includes(name) ? 1 : DEFAULT_TABLE_ROWS }, () => ({}));
   }
   const isActionTypes = name === 'Action Types';
   if (isActionTypes) rows = ACTION_TYPES_ROWS;
@@ -5069,7 +5111,7 @@ function tablePage(name, character) {
       : headers.map((_, index) => index);
   const canCopyPasteRows = name === 'Skills' || name === 'Spell';
   const weaponStorageColumns = [0, 12, 9, 1, 11, 15, 2, 3, 4, 5, 6, 14, 10, 8, 13];
-  const canDeleteRows = ['Skills', 'Spell', 'Specialisations', 'Weapons', 'Armor', 'Inventory', 'Relations', 'Monture', 'Note du joueur', 'Unique Power'].includes(name);
+  const canDeleteRows = ['Skills', 'Spell', 'Specialisations', 'Weapons', 'Armor', 'Inventory', 'Relations', 'Monture', 'Note du joueur', 'DM note', 'Unique Power'].includes(name);
 
   const tableClass = name === 'Action Types'
     ? ' sheet-table-action-types'
@@ -5642,6 +5684,7 @@ function setPath(path, value) {
   const character = currentCharacter();
   if (!character || !canEditCurrent()) return;
   const parts = path.split('.');
+  if (parts[0] === 'tables' && parts[1] === 'DM note' && user.role !== 'GM') return;
   let target = character.data;
   parts.slice(0, -1).forEach((part, index) => {
     if (target[part] == null || typeof target[part] !== 'object') {
@@ -5873,6 +5916,7 @@ async function save() {
     saveTimeout = null;
   }
 
+  syncDmNoteRows(state.characters, sharedDmNoteRows);
   const currentHash = getSaveHash(state);
   if (currentHash === lastSavedHash && lastSavedHash !== null && !pendingSave && pendingDeletedCharacterIds.size === 0) {
     updateCloudStatus();
@@ -5988,6 +6032,7 @@ async function load() {
       }
     }
   });
+  initializeSharedDmNotesFromCharacters();
 
   try {
     if (!OBR.isAvailable) {
@@ -6028,6 +6073,7 @@ async function load() {
   if (OBR.isAvailable && user.role === 'GM' && !Object.keys(state.characters).length) {
     activeCharacterId = crypto.randomUUID();
     state.characters[activeCharacterId] = blankCharacter('Character 1');
+    syncDmNoteRows(state.characters, sharedDmNoteRows);
     await save();
   }
 
@@ -6350,6 +6396,11 @@ async function initialise() {
         const incomingTime = data.updatedAt || data.character.updatedAt || 0;
         if (!existing || incomingTime > existingTime) {
           state.characters[data.characterId] = data.character;
+          const incomingDmNotes = data.character.data?.tables?.['DM note'];
+          if (incomingDmNotes !== undefined) {
+            sharedDmNoteRows = normalizeDmNoteRows(incomingDmNotes);
+            syncDmNoteRows(state.characters, sharedDmNoteRows, incomingTime || Date.now());
+          }
           state.updatedAt = Math.max(state.updatedAt || 0, incomingTime || Date.now());
           // Never store character sheets in browser storage
           purgeBrowserCharacterCache();
@@ -6889,10 +6940,16 @@ function bindEvents() {
         input.value = lines.join('\n');
       }
       setPath(input.dataset.path, input.dataset.checkbox ? input.checked : input.value);
+      const pathParts = input.dataset.path?.split('.');
+      if (pathParts?.[0] === 'tables' && pathParts[1] === 'DM note') {
+        const character = currentCharacter();
+        if (character && user.role === 'GM') {
+          setSharedDmNotes(character.data?.tables?.['DM note'], character.updatedAt || Date.now());
+        }
+      }
       if (activeTab === 'Currency') {
         updateCurrencyConversion();
       }
-      const pathParts = input.dataset.path?.split('.');
       if (activeTab === 'Skills' && pathParts?.[0] === 'tables' && pathParts[1] === 'Skills' && pathParts[3] === '1') {
         const row = input.closest('tr');
         row?.classList.remove('skill-type-hors-combat', 'skill-type-combat', 'skill-type-passive', 'skill-type-defense');
@@ -7027,10 +7084,13 @@ function bindEvents() {
                 ? stored
                 : stored && typeof stored === 'object'
                   ? Object.keys(stored).sort((a, b) => Number(a) - Number(b)).map((k) => stored[k])
-                  : Array.from({ length: activeTab === 'Note du joueur' ? 1 : DEFAULT_TABLE_ROWS }, () => ({}));
+                  : Array.from({ length: ['Note du joueur', 'DM note'].includes(activeTab) ? 1 : DEFAULT_TABLE_ROWS }, () => ({}));
             }
             const newRowIndex = character.data.tables[activeTab].length;
             character.data.tables[activeTab].push({});
+            if (activeTab === 'DM note') {
+              setSharedDmNotes(character.data.tables[activeTab], Date.now());
+            }
             await save();
             const targetPath = `tables.${activeTab}.${newRowIndex}.0`;
             render(targetPath, true);
@@ -7142,6 +7202,7 @@ function bindEvents() {
     if (user.role !== 'GM') return;
     activeCharacterId = crypto.randomUUID();
     state.characters[activeCharacterId] = blankCharacter(`Character ${Object.keys(state.characters).length + 1}`);
+    syncDmNoteRows(state.characters, sharedDmNoteRows);
     state.updatedAt = Date.now();
     render();
     await save();
@@ -7174,6 +7235,7 @@ function bindEvents() {
     if (remaining.length === 0) {
       activeCharacterId = crypto.randomUUID();
       state.characters[activeCharacterId] = blankCharacter('Character 1');
+      syncDmNoteRows(state.characters, sharedDmNoteRows);
     } else {
       activeCharacterId = remaining[0][0];
     }
@@ -7215,6 +7277,7 @@ function bindEvents() {
             const count = Object.keys(parsed.characters).length;
             if (window.confirm(`Import backup containing ${count} character sheets? This will merge with and update your cloud character sheets.`)) {
               state = mergeStates(state, parsed);
+              initializeSharedDmNotesFromCharacters();
               state.updatedAt = Date.now();
               await save();
               render();
@@ -7273,10 +7336,13 @@ function bindEvents() {
         ? stored
         : stored && typeof stored === 'object'
           ? Object.keys(stored).sort((a, b) => Number(a) - Number(b)).map((k) => stored[k])
-          : Array.from({ length: name === 'Note du joueur' ? 1 : DEFAULT_TABLE_ROWS }, () => ({}));
+          : Array.from({ length: ['Note du joueur', 'DM note'].includes(name) ? 1 : DEFAULT_TABLE_ROWS }, () => ({}));
     }
     const newRowIndex = character.data.tables[name].length;
     character.data.tables[name].push({});
+    if (name === 'DM note') {
+      setSharedDmNotes(character.data.tables[name], Date.now());
+    }
     character.updatedAt = Date.now();
     state.updatedAt = Date.now();
     await save();
@@ -7411,6 +7477,9 @@ function bindEvents() {
     const rows = character.data.tables[name];
     if (!Array.isArray(rows) || !Number.isInteger(rowIndex)) return;
     rows.splice(rowIndex, 1);
+    if (name === 'DM note') {
+      setSharedDmNotes(rows, Date.now());
+    }
     character.updatedAt = Date.now();
     state.updatedAt = Date.now();
     await save();
