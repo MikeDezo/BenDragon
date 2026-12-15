@@ -39,6 +39,8 @@ let pendingDependentSkillRoll = null;
 let quickAccessVsIntensity = '';
 let quickAccessD100Mode = '';
 let quickAccessDependentFocusCost = null;
+let copiedTableRowText = null;
+let copiedTableRowTable = null;
 const tables = {
   'Action Types': ['Name', 'Action Type', 'Description', 'Critical 1', 'White', 'Green', 'Yellow', 'Red', 'Natural Red', 'Critical 100'],
   Skills: ['Name', 'Skill Type', 'Stat', 'CS Level', 'Action Type', 'Focus Cost', 'Description', 'White', 'Green', 'Yellow', 'Red', 'Natural Red', 'Critical Red', 'Specialisation'],
@@ -5067,6 +5069,7 @@ function tablePage(name, character) {
     : name === 'Spell'
       ? [0, 13, ...headers.map((_, index) => index).filter((index) => index !== 0 && index !== 13)]
       : headers.map((_, index) => index);
+  const canCopyPasteRows = name === 'Skills' || name === 'Spell';
   const weaponStorageColumns = [0, 12, 9, 1, 11, 15, 2, 3, 4, 5, 6, 14, 10, 8, 13];
   const canDeleteRows = ['Skills', 'Spell', 'Specialisations', 'Weapons', 'Armor', 'Inventory', 'Relations', 'Monture', 'Note du joueur', 'Unique Power'].includes(name);
 
@@ -5118,6 +5121,11 @@ function tablePage(name, character) {
     const rowFormulaVariables = tableFormulaVariables && name === 'Skills'
       ? { ...tableFormulaVariables, focus_cost: getSkillFocusCostValue(character, rowIndex) }
       : tableFormulaVariables;
+    const rowActionsHtml = canDeleteRows
+      ? `<td class="row-actions">${canCopyPasteRows ? '<div class="row-action-stack">' : ''}<button type="button" class="delete-row" data-delete-row="${esc(name)}" data-row-index="${rowIndex}" title="Delete this row">Delete</button>${canCopyPasteRows ? `
+          <button type="button" class="row-clipboard-button" data-copy-table-row="${esc(name)}" data-row-index="${rowIndex}" title="Copy complete row">Copy</button>
+          <button type="button" class="row-clipboard-button" data-paste-table-row="${esc(name)}" data-row-index="${rowIndex}" title="Paste clipboard contents into this row"${canEditCurrent() ? '' : ' disabled'}>Paste</button></div>` : ''}</td>`
+      : '';
     return `<tr${skillTypeClass ? ` class="${skillTypeClass}"` : ''}>${displayColumns.map((columnIndex) => {
     const header = headers[columnIndex];
     const sourceColumnIndex = name === 'Weapons' ? weaponStorageColumns[columnIndex] : columnIndex;
@@ -5221,7 +5229,7 @@ function tablePage(name, character) {
     }
     if (isActionTypes) return `<td><span class="cell-readonly action-type-cell">${esc(val)}</span></td>`;
     return `<td>${editable(path, val, 'cell-input')}</td>`;
-  }).join('')}${canDeleteRows ? `<td class="row-actions"><button type="button" class="delete-row" data-delete-row="${esc(name)}" data-row-index="${rowIndex}" title="Delete this row">Delete</button></td>` : ''}</tr>`;
+  }).join('')}${rowActionsHtml}</tr>`;
   }).join('')}</tbody></table></div>${isActionTypes ? '' : `<button class="add-row" data-add-row="${esc(name)}">+ Add row</button>`}</section>`;
 }
 
@@ -7276,6 +7284,125 @@ function bindEvents() {
     await save();
     const targetPath = `tables.${name}.${newRowIndex}.0`;
     render(targetPath, true);
+  }));
+  const copyTextUsingExecCommand = (text) => {
+    const textArea = document.createElement('textarea');
+    textArea.value = text;
+    textArea.setAttribute('readonly', '');
+    textArea.style.position = 'fixed';
+    textArea.style.top = '0';
+    textArea.style.left = '-9999px';
+    document.body.appendChild(textArea);
+    let copied = false;
+    try {
+      textArea.select();
+      textArea.setSelectionRange(0, text.length);
+      copied = document.execCommand('copy');
+    } finally {
+      textArea.remove();
+    }
+    if (!copied) throw new Error('Legacy clipboard copy command was rejected.');
+  };
+  const parseClipboardRow = (text) => {
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (error) {
+      if (!text.includes('\t')) throw error;
+      return text.replace(/\r?\n$/, '').split('\t');
+    }
+    if (Array.isArray(parsed) || (parsed && typeof parsed === 'object')) return parsed;
+    if (text.includes('\t')) return text.replace(/\r?\n$/, '').split('\t');
+    throw new Error('Clipboard content does not contain a row.');
+  };
+
+  app.querySelectorAll('[data-copy-table-row]').forEach((button) => button.addEventListener('click', async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const tableName = button.dataset.copyTableRow;
+    const rowIndex = Number(button.dataset.rowIndex);
+    const storedRows = currentCharacter()?.data?.tables?.[tableName];
+    const rows = Array.isArray(storedRows)
+      ? storedRows
+      : storedRows && typeof storedRows === 'object'
+        ? Object.keys(storedRows).sort((a, b) => Number(a) - Number(b)).map((key) => storedRows[key])
+        : [];
+    const row = Number.isInteger(rowIndex) ? rows[rowIndex] : undefined;
+    if (!row || typeof row !== 'object') {
+      alert('Impossible de copier cette ligne.');
+      return;
+    }
+
+    const clipboardText = JSON.stringify(row);
+    copiedTableRowText = clipboardText;
+    copiedTableRowTable = tableName;
+    let clipboardApiError;
+    try {
+      if (!window.navigator.clipboard?.writeText) {
+        throw new Error('Clipboard write access is unavailable.');
+      }
+      await window.navigator.clipboard.writeText(clipboardText);
+      return;
+    } catch (error) {
+      clipboardApiError = error;
+    }
+    try {
+      copyTextUsingExecCommand(clipboardText);
+    } catch (fallbackError) {
+      console.error('Clipboard API and fallback copy both failed:', { clipboardApiError, fallbackError });
+      alert('Le navigateur bloque la copie système. Paste dans l’application reste disponible.');
+    }
+  }));
+  app.querySelectorAll('[data-paste-table-row]').forEach((button) => button.addEventListener('click', async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const character = currentCharacter();
+    if (!character || !canEditCurrent()) return;
+
+    const tableName = button.dataset.pasteTableRow;
+    let importedRow;
+    let clipboardReadError;
+    let clipboardParseError;
+    let clipboardText;
+    try {
+      if (!window.navigator.clipboard?.readText) {
+        throw new Error('Clipboard read access is unavailable.');
+      }
+      clipboardText = await window.navigator.clipboard.readText();
+    } catch (error) {
+      clipboardReadError = error;
+    }
+    if (clipboardText !== undefined) {
+      try {
+        importedRow = parseClipboardRow(clipboardText);
+      } catch (error) {
+        clipboardParseError = error;
+      }
+    }
+    if (importedRow === undefined && copiedTableRowTable === tableName && copiedTableRowText) {
+      try {
+        importedRow = JSON.parse(copiedTableRowText);
+      } catch (error) {
+        console.error('Failed to restore the copied row from the in-app clipboard:', error);
+      }
+    }
+    if (importedRow === undefined) {
+      console.error('Failed to read a Skills/Spell row from the clipboard:', { clipboardReadError, clipboardParseError });
+      alert('Le presse-papiers est inaccessible ou ne contient pas une ligne copiable. Copiez d’abord une ligne avec Copy.');
+      return;
+    }
+
+    const rowIndex = Number(button.dataset.rowIndex);
+    const rows = character.data.tables?.[tableName];
+    if (!Array.isArray(rows) || !Number.isInteger(rowIndex) || !rows[rowIndex]) {
+      alert('Impossible de coller dans cette ligne.');
+      return;
+    }
+    rows[rowIndex] = importedRow;
+    character.updatedAt = Date.now();
+    state.updatedAt = Date.now();
+    await save();
+    render();
   }));
   app.querySelectorAll('[data-delete-row]').forEach((button) => button.addEventListener('click', async (event) => {
     event.preventDefault();
