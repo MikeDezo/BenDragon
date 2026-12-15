@@ -126,6 +126,8 @@ function getSelectedWeaponDamageInfo(character, weaponSelector = null) {
 
   const rawTouchBonus = weapon['Touch Bonus'] ?? weapon.touchBonus ?? weapon[11] ?? weapon['11'] ?? (weapon[4] !== undefined && !validStats.includes(String(weapon[4]).trim()) ? weapon[4] : '0');
   const weaponTouchBonus = parseInt(rawTouchBonus, 10) || 0;
+  const rawTouchCS = weapon['Touch CS'] ?? weapon.touchCS ?? weapon[15] ?? weapon['15'] ?? 0;
+  const touchCS = parseInt(rawTouchCS, 10) || 0;
 
   // 4. Damage Bonus Stat Name
   const damageBonusStatName = (
@@ -212,6 +214,7 @@ function getSelectedWeaponDamageInfo(character, weaponSelector = null) {
     touchStatName,
     touchStatVal,
     weaponTouchBonus,
+    touchCS,
     specTouchBonus,
     totalTouchVal,
     total1stBonus,
@@ -380,5 +383,23 @@ assert.strictEqual(res6.weaponPotentialBonus, 7, 'Weapon Potential Bonus should 
 assert.strictEqual(res6.totalFlatBonus, 27, 'Damage flat bonus should include Strength and weapon Potential');
 assert.strictEqual(res6.damageExpr, '1D8 + 27', 'Damage expression should include weapon Potential Bonus');
 console.log('✅ Test 6 passed.');
+
+// Test 7: Weapon Touch CS is read as an integer shift; old rows default to zero.
+const char7 = {
+  data: {
+    stats: { Fighting: '10' },
+    tables: {
+      Specialisations: [],
+      Weapons: [
+        ['Shifted blade', 'Fighting', 'Strength', '1', '2', '3', '1D8', '', '0', '', false, '0', '', '1.5', '0', '-2'],
+        ['Unshifted blade', 'Fighting', 'Strength', '1', '2', '3', '1D8', '', '0', '', false, '0', '']
+      ]
+    }
+  }
+};
+
+assert.strictEqual(getSelectedWeaponDamageInfo(char7, 0).touchCS, -2, 'Touch CS should be read as an integer from column 15');
+assert.strictEqual(getSelectedWeaponDamageInfo(char7, 1).touchCS, 0, 'Legacy weapons without Touch CS should default to zero');
+console.log('✅ Test 7 passed.');
 
 console.log('🎉 ALL WEAPON QUICK ACCESS DAMAGE TESTS PASSED SUCCESSFULLY!');

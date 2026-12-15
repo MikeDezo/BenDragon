@@ -44,7 +44,7 @@ const tables = {
   Skills: ['Name', 'Skill Type', 'Stat', 'CS Level', 'Action Type', 'Focus Cost', 'Description', 'White', 'Green', 'Yellow', 'Red', 'Natural Red', 'Critical Red', 'Specialisation'],
   Spell: ['Name', 'Scell Value', 'Action Type', 'Mana Cost', 'Scells', 'Description', 'Intention', 'White', 'Green', 'Yellow', 'Red', 'Natural Red', 'Critical Red', 'Roll Stat', 'Specialisation'],
   Specialisations: ['Name', 'Actual LVL', 'Touch Bonus', 'Potential Bonus', 'Special Effect', 'Ini Bonus'],
-  Weapons: ['Name', 'Description', 'Specialisation', 'Touch Stat', 'Touch Bonus', 'Damage Bonus Stat', 'Effective Range', 'Yellow Range', 'Red Range', 'Dice', 'Potential Bonus', 'Two handed?', 'Quality', 'Critical Multiplier'],
+  Weapons: ['Name', 'Description', 'Specialisation', 'Touch Stat', 'Touch Bonus', 'Touch CS', 'Damage Bonus Stat', 'Effective Range', 'Yellow Range', 'Red Range', 'Dice', 'Potential Bonus', 'Two handed?', 'Quality', 'Critical Multiplier'],
   Armor: ['Name', 'Physical Protection', 'Energy Protection', 'Quality', 'Rune Slots', 'Runes', 'Description'],
   Inventory: ['Qte', 'Name', 'Description', 'Localisation'],
   Relations: ['Name', 'Race', 'Genre', 'Age', 'Link', 'Relation Type', 'Description'],
@@ -434,7 +434,7 @@ async function sortTable(tableName, columnIndex) {
     }
   }
 
-  const weaponStorageColumns = [0, 12, 9, 1, 11, 2, 3, 4, 5, 6, 14, 10, 8, 13];
+  const weaponStorageColumns = [0, 12, 9, 1, 11, 15, 2, 3, 4, 5, 6, 14, 10, 8, 13];
   const sourceColumnIndex = tableName === 'Weapons' ? weaponStorageColumns[columnIndex] : columnIndex;
 
   rows.sort((rowA, rowB) => {
@@ -882,6 +882,8 @@ function getSelectedWeaponDamageInfo(character, weaponSelector = null) {
 
   const rawTouchBonus = weapon['Touch Bonus'] ?? weapon.touchBonus ?? weapon[11] ?? weapon['11'] ?? (weapon[4] !== undefined && !validStats.includes(String(weapon[4]).trim()) ? weapon[4] : '0');
   const weaponTouchBonus = parseInt(rawTouchBonus, 10) || 0;
+  const rawTouchCS = weapon['Touch CS'] ?? weapon.touchCS ?? weapon[15] ?? weapon['15'] ?? 0;
+  const touchCS = parseInt(rawTouchCS, 10) || 0;
 
   // 4. Damage Bonus Stat Name
   const damageBonusStatName = (
@@ -975,6 +977,7 @@ function getSelectedWeaponDamageInfo(character, weaponSelector = null) {
     touchStatName,
     touchStatVal,
     weaponTouchBonus,
+    touchCS,
     specTouchBonus,
     totalTouchVal,
     total1stBonus,
@@ -1305,7 +1308,7 @@ function getCustomRollVariableMap(character, focusCostOverride = quickAccessDepe
     character?.data?.quickAccessWeaponSlot
       ?? (Array.isArray(character?.data?.quickAccessWeaponSlots) ? character.data.quickAccessWeaponSlots[0] : 0)
   );
-  addSelectedTableRow('Arme sélectionnée', 'Selected Weapon', 'Weapons', selectedWeaponIndex, [0, 12, 9, 1, 11, 2, 3, 4, 5, 6, 10, 8, 13]);
+  addSelectedTableRow('Arme sélectionnée', 'Selected Weapon', 'Weapons', selectedWeaponIndex, [0, 12, 9, 1, 11, 15, 2, 3, 4, 5, 6, 10, 8, 13]);
   const selectedWeaponInfo = getSelectedWeaponDamageInfo(character, selectedWeaponIndex);
   addObjectFields('Arme sélectionnée', 'Selected Weapon', selectedWeaponInfo, ['weapon', 'specRow']);
   addSelectedTableRow('Compétence sélectionnée', 'Selected Skill', 'Skills', selectedSkillIndex);
@@ -1324,7 +1327,7 @@ function getCustomRollVariableMap(character, focusCostOverride = quickAccessDepe
       : storedRows && typeof storedRows === 'object'
         ? Object.keys(storedRows).sort((a, b) => Number(a) - Number(b)).map((key) => storedRows[key])
         : [];
-    const weaponStorageColumns = [0, 12, 9, 1, 11, 2, 3, 4, 5, 6, 14, 10, 8, 13];
+    const weaponStorageColumns = [0, 12, 9, 1, 11, 15, 2, 3, 4, 5, 6, 14, 10, 8, 13];
     rows.forEach((row, rowIndex) => {
       if (!row || typeof row !== 'object') return;
       const rowName = String(Array.isArray(row) ? row[0] : (row.Name ?? row.name ?? row[0] ?? '')).trim() || `Row ${rowIndex + 1}`;
@@ -3961,6 +3964,7 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
   const weaponName = weaponInfo.weaponName;
   const touchStatName = weaponInfo.touchStatName;
   const totalTouchVal = weaponInfo.totalTouchVal;
+  const touchCS = weaponInfo.touchCS;
   const total1stBonus = weaponInfo.total1stBonus;
   const totalNextBonus = weaponInfo.totalNextBonus;
   const finalDiceStr = weaponInfo.finalDiceStr;
@@ -3988,10 +3992,10 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
       </div>
       <!-- Row 2: Attack Rolls (4 columns) -->
       <div class="qa-grid-4">
-        <div class="qa-cell bg-gray rollable-qa-btn" data-qa-universal-roll="${esc(weaponName)} Attack" data-stat-name="${esc(touchStatName)}" data-stat-val="${totalTouchVal}" data-target-tier="standard" title="Roll Standard Attack (${touchStatName}: ${totalTouchVal})">Attack</div>
-        <div class="qa-cell bg-green rollable-qa-btn" data-qa-universal-roll="${esc(weaponName)} Attack" data-stat-name="${esc(touchStatName)}" data-stat-val="${totalTouchVal}" data-target-tier="green" title="Roll Attack [Target: Green] (Total: ${totalTouchVal})">Green</div>
-        <div class="qa-cell bg-yellow rollable-qa-btn" data-qa-universal-roll="${esc(weaponName)} Attack" data-stat-name="${esc(touchStatName)}" data-stat-val="${totalTouchVal}" data-target-tier="yellow" title="Roll Attack [Target: Yellow] (Total: ${totalTouchVal})">Yellow</div>
-        <div class="qa-cell bg-red rollable-qa-btn" data-qa-universal-roll="${esc(weaponName)} Attack" data-stat-name="${esc(touchStatName)}" data-stat-val="${totalTouchVal}" data-target-tier="red" title="Roll Attack [Target: Red] (Total: ${totalTouchVal})">Red</div>
+        <div class="qa-cell bg-gray rollable-qa-btn" data-qa-universal-roll="${esc(weaponName)} Attack" data-stat-name="${esc(touchStatName)}" data-stat-val="${totalTouchVal}" data-target-tier="standard" data-cs-level="${touchCS}" title="Roll Standard Attack (${touchStatName}: ${totalTouchVal})">Attack</div>
+        <div class="qa-cell bg-green rollable-qa-btn" data-qa-universal-roll="${esc(weaponName)} Attack" data-stat-name="${esc(touchStatName)}" data-stat-val="${totalTouchVal}" data-target-tier="green" data-cs-level="${touchCS}" title="Roll Attack [Target: Green] (Total: ${totalTouchVal})">Green</div>
+        <div class="qa-cell bg-yellow rollable-qa-btn" data-qa-universal-roll="${esc(weaponName)} Attack" data-stat-name="${esc(touchStatName)}" data-stat-val="${totalTouchVal}" data-target-tier="yellow" data-cs-level="${touchCS}" title="Roll Attack [Target: Yellow] (Total: ${totalTouchVal})">Yellow</div>
+        <div class="qa-cell bg-red rollable-qa-btn" data-qa-universal-roll="${esc(weaponName)} Attack" data-stat-name="${esc(touchStatName)}" data-stat-val="${totalTouchVal}" data-target-tier="red" data-cs-level="${touchCS}" title="Roll Attack [Target: Red] (Total: ${totalTouchVal})">Red</div>
       </div>
       <!-- Row 3: Standard and Critical Damage -->
       <div class="qa-grid-2">
@@ -5063,7 +5067,7 @@ function tablePage(name, character) {
     : name === 'Spell'
       ? [0, 13, ...headers.map((_, index) => index).filter((index) => index !== 0 && index !== 13)]
       : headers.map((_, index) => index);
-  const weaponStorageColumns = [0, 12, 9, 1, 11, 2, 3, 4, 5, 6, 14, 10, 8, 13];
+  const weaponStorageColumns = [0, 12, 9, 1, 11, 15, 2, 3, 4, 5, 6, 14, 10, 8, 13];
   const canDeleteRows = ['Skills', 'Spell', 'Specialisations', 'Weapons', 'Armor', 'Inventory', 'Relations', 'Monture', 'Note du joueur', 'Unique Power'].includes(name);
 
   const tableClass = name === 'Action Types'
@@ -5118,7 +5122,7 @@ function tablePage(name, character) {
     const header = headers[columnIndex];
     const sourceColumnIndex = name === 'Weapons' ? weaponStorageColumns[columnIndex] : columnIndex;
     const specialisationDefault = name === 'Specialisations' && sourceColumnIndex === 1 ? 'Unspecialised' : (name === 'Specialisations' && [2, 3, 5].includes(sourceColumnIndex) ? '0' : '');
-    const defaultValue = name === 'Spell' && header === 'Roll Stat' ? 'Intelligence' : specialisationDefault;
+    const defaultValue = name === 'Spell' && header === 'Roll Stat' ? 'Intelligence' : (name === 'Weapons' && header === 'Touch CS' ? '0' : specialisationDefault);
     const val = row[sourceColumnIndex] || (name === 'Weapons' && header === 'Critical Multiplier' ? '1.5' : defaultValue);
     const path = `tables.${name}.${rowIndex}.${sourceColumnIndex}`;
     if (name === 'Skills' && header === 'Skill Type') {
@@ -5169,6 +5173,9 @@ function tablePage(name, character) {
       return `<td>${editableSelect(path, val, specialisationNames, 'cell-input cell-select')}</td>`;
     }
     if (name === 'Weapons' && header === 'Touch Bonus') {
+      return `<td>${editableInteger(path, val)}</td>`;
+    }
+    if (name === 'Weapons' && header === 'Touch CS') {
       return `<td>${editableInteger(path, val)}</td>`;
     }
     if (name === 'Weapons' && header === 'Potential Bonus') {
