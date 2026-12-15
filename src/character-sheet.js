@@ -161,7 +161,7 @@ function getAvailableTabs() {
   if (user.role === 'GM') {
     return ['Rolls & Ini', ...tabs];
   }
-  return tabs.filter((tab) => tab !== 'DM note');
+  return tabs;
 }
 
 function updateUserRole(newRole, newName) {
@@ -173,10 +173,6 @@ function updateUserRole(newRole, newName) {
   if (newName && user.name !== newName) {
     user.name = newName;
     changed = true;
-  }
-
-  if (user.role !== 'GM' && activeTab === 'DM note') {
-    activeTab = 'Infos';
   }
 
   if (user.role !== 'GM') {

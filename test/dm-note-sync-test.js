@@ -13,6 +13,14 @@ function loadFunction(name, nextFunction, dependencies = {}) {
 
 const normalizeDmNoteRows = loadFunction('normalizeDmNoteRows', 'syncDmNoteRows');
 const syncDmNoteRows = loadFunction('syncDmNoteRows', 'setSharedDmNotes', { normalizeDmNoteRows });
+const getAvailableTabs = loadFunction('getAvailableTabs', 'updateUserRole', {
+  tabs: [
+    'Infos', 'Stats', 'Action Types', 'Skills', 'Spell', 'Specialisations',
+    'Weapons', 'Armor', 'Inventory', 'Currency', 'Relations', 'Monture', 'Note du joueur',
+    'Unique Power', 'Custom Roll', 'DM note'
+  ],
+  user: { role: 'PLAYER' }
+});
 const characters = {
   first: { updatedAt: 1, data: { tables: { 'Note du joueur': [['private note']] } } },
   second: { updatedAt: 2, data: { tables: {} } }
@@ -29,5 +37,6 @@ assert.equal(characters.second.updatedAt, 10);
 assert.deepEqual(characters.first.data.tables['Note du joueur'], [['private note']]);
 assert.deepEqual(normalizeDmNoteRows({ 1: ['second'], 0: ['first'] }), [['first'], ['second']]);
 assert.deepEqual(normalizeDmNoteRows([]), []);
+assert.equal(getAvailableTabs().includes('DM note'), true);
 
 console.log('DM note sync tests passed.');
