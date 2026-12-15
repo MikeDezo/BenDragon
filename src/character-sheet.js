@@ -4001,13 +4001,11 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
       </div>
       <!-- Row 3: Standard and Critical Damage -->
       <div class="qa-grid-2">
-        <div class="qa-cell bg-light text-bold rollable-qa-dmg qa-damage-with-half" data-weapon-name="${esc(weaponName)}" data-dice="${finalDiceStr}" data-base-bonus="${totalFlatBonus}" data-mod-label="" data-mod-bonus="0" title="Click to roll Damage: ${finalDiceStr} + ${totalFlatBonus}">
+        <div class="qa-cell bg-light text-bold rollable-qa-dmg" data-weapon-name="${esc(weaponName)}" data-dice="${finalDiceStr}" data-base-bonus="${totalFlatBonus}" data-mod-label="" data-mod-bonus="0" title="Click to roll Damage: ${finalDiceStr} + ${totalFlatBonus}">
           <span>Damage: ${finalDiceStr}+${statDmgBonus}+${specPotentialBonus}+${weaponPotentialBonus}</span>
-          <button class="qa-half-damage-btn" type="button" aria-label="Roll half damage" title="Roll half damage">HALF</button>
         </div>
-        <div class="qa-cell bg-crit-red text-bold rollable-qa-dmg qa-damage-with-half" data-weapon-name="${esc(weaponName)}" data-dice="${finalDiceStr}" data-base-bonus="${totalFlatBonus}" data-mod-label="Critical Damage" data-mod-bonus="0" data-multiplier="${criticalMultiplier}" title="Click to roll Critical Damage (x${criticalMultiplier}): ${finalDiceStr} + ${totalFlatBonus}">
+        <div class="qa-cell bg-crit-red text-bold rollable-qa-dmg" data-weapon-name="${esc(weaponName)}" data-dice="${finalDiceStr}" data-base-bonus="${totalFlatBonus}" data-mod-label="Critical Damage" data-mod-bonus="0" data-multiplier="${criticalMultiplier}" title="Click to roll Critical Damage (x${criticalMultiplier}): ${finalDiceStr} + ${totalFlatBonus}">
           <span>Critical Damage x${criticalMultiplier}</span>
-          <button class="qa-half-damage-btn" type="button" aria-label="Roll half critical damage" title="Roll half critical damage">HALF</button>
         </div>
       </div>
     </div>
@@ -6794,18 +6792,14 @@ function bindEvents() {
     btn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const isHalfDamage = e.target.closest('.qa-half-damage-btn') !== null;
       const weaponName = btn.dataset.weaponName || 'Weapon';
       const dice = btn.dataset.dice || '1D10';
       const baseBonus = parseInt(btn.dataset.baseBonus) || 0;
       const baseModLabel = btn.dataset.modLabel || '';
-      const modLabel = isHalfDamage
-        ? (baseModLabel ? `Half ${baseModLabel}` : 'Half Damage')
-        : baseModLabel;
+      const modLabel = baseModLabel;
       const modBonus = parseInt(btn.dataset.modBonus) || 0;
       const parsedMultiplier = parseFloat(btn.dataset.multiplier);
-      const multiplier = (Number.isFinite(parsedMultiplier) && parsedMultiplier > 0 ? parsedMultiplier : 1)
-        * (isHalfDamage ? 0.5 : 1);
+      const multiplier = Number.isFinite(parsedMultiplier) && parsedMultiplier > 0 ? parsedMultiplier : 1;
       rollWeaponDamage(weaponName, dice, baseBonus, modLabel, modBonus, multiplier);
     });
   });
