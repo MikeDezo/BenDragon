@@ -5109,11 +5109,13 @@ function tablePage(name, character) {
     const widthStyle = savedActionW ? ` style="width: ${savedActionW}px; min-width: ${savedActionW}px;"` : '';
     return `<th class="row-actions"${widthStyle} data-col-name="Actions"><span class="th-content">Actions</span><div class="col-resize-handle" data-col-resize="Actions" data-table-name="${esc(name)}" title="Drag to resize column (Double-click to reset)"></div></th>`;
   })() : '';
+  const actionsThBeforeData = canCopyPasteRows ? actionsTh : '';
+  const actionsThAfterData = canCopyPasteRows ? '' : actionsTh;
   const tableFormulaVariables = name === 'Skills' || name === 'Spell'
     ? getCustomRollVariableMap(character)
     : null;
 
-  return `<section><h2 class="section-title">${esc(name)}</h2><div class="table-wrap"><table class="sheet-table${tableClass}"><thead><tr>${headersHtml}${actionsTh}</tr></thead><tbody>${rows.map((row, rowIndex) => {
+  return `<section><h2 class="section-title">${esc(name)}</h2><div class="table-wrap"><table class="sheet-table${tableClass}"><thead><tr>${actionsThBeforeData}${headersHtml}${actionsThAfterData}</tr></thead><tbody>${rows.map((row, rowIndex) => {
     const skillType = String(Array.isArray(row) ? row[1] : (row?.['Skill Type'] ?? row?.[1] ?? '')).trim().toLowerCase();
     const skillTypeClass = name === 'Skills'
       ? (skillType === 'hors-combat' ? 'skill-type-hors-combat' : skillType === 'combat' ? 'skill-type-combat' : skillType === 'passive' ? 'skill-type-passive' : skillType === 'defense' ? 'skill-type-defense' : '')
@@ -5126,7 +5128,9 @@ function tablePage(name, character) {
           <button type="button" class="row-clipboard-button" data-copy-table-row="${esc(name)}" data-row-index="${rowIndex}" title="Copy complete row">Copy</button>
           <button type="button" class="row-clipboard-button" data-paste-table-row="${esc(name)}" data-row-index="${rowIndex}" title="Paste clipboard contents into this row"${canEditCurrent() ? '' : ' disabled'}>Paste</button></div>` : ''}</td>`
       : '';
-    return `<tr${skillTypeClass ? ` class="${skillTypeClass}"` : ''}>${displayColumns.map((columnIndex) => {
+    const rowActionsBeforeData = canCopyPasteRows ? rowActionsHtml : '';
+    const rowActionsAfterData = canCopyPasteRows ? '' : rowActionsHtml;
+    return `<tr${skillTypeClass ? ` class="${skillTypeClass}"` : ''}>${rowActionsBeforeData}${displayColumns.map((columnIndex) => {
     const header = headers[columnIndex];
     const sourceColumnIndex = name === 'Weapons' ? weaponStorageColumns[columnIndex] : columnIndex;
     const specialisationDefault = name === 'Specialisations' && sourceColumnIndex === 1 ? 'Unspecialised' : (name === 'Specialisations' && [2, 3, 5].includes(sourceColumnIndex) ? '0' : '');
@@ -5229,7 +5233,7 @@ function tablePage(name, character) {
     }
     if (isActionTypes) return `<td><span class="cell-readonly action-type-cell">${esc(val)}</span></td>`;
     return `<td>${editable(path, val, 'cell-input')}</td>`;
-  }).join('')}${rowActionsHtml}</tr>`;
+  }).join('')}${rowActionsAfterData}</tr>`;
   }).join('')}</tbody></table></div>${isActionTypes ? '' : `<button class="add-row" data-add-row="${esc(name)}">+ Add row</button>`}</section>`;
 }
 
