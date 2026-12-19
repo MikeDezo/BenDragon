@@ -39,6 +39,7 @@ let pendingDependentSkillRoll = null;
 let pendingActionTotalRoll = null;
 let quickAccessVsIntensity = '';
 let quickAccessD100Mode = '';
+let quickAccessOpportunityAttack = false;
 let quickAccessDependentFocusCost = null;
 let copiedTableRowText = null;
 let copiedTableRowTable = null;
@@ -4291,10 +4292,10 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
       </div>
       <!-- Row 2: Attack Rolls (4 columns) -->
       <div class="qa-grid-4">
-        <div class="qa-cell bg-gray rollable-qa-btn" data-qa-universal-roll="${esc(weaponName)} Attack" data-stat-name="${esc(touchStatName)}" data-stat-val="${totalTouchVal}" data-target-tier="standard" data-cs-level="${touchCS}" title="Roll Standard Attack (${touchStatName}: ${totalTouchVal})">Attack</div>
-        <div class="qa-cell bg-green rollable-qa-btn" data-qa-universal-roll="${esc(weaponName)} Attack" data-stat-name="${esc(touchStatName)}" data-stat-val="${totalTouchVal}" data-target-tier="green" data-cs-level="${touchCS}" title="Roll Attack [Target: Green] (Total: ${totalTouchVal})">Green</div>
-        <div class="qa-cell bg-yellow rollable-qa-btn" data-qa-universal-roll="${esc(weaponName)} Attack" data-stat-name="${esc(touchStatName)}" data-stat-val="${totalTouchVal}" data-target-tier="yellow" data-cs-level="${touchCS}" title="Roll Attack [Target: Yellow] (Total: ${totalTouchVal})">Yellow</div>
-        <div class="qa-cell bg-red rollable-qa-btn" data-qa-universal-roll="${esc(weaponName)} Attack" data-stat-name="${esc(touchStatName)}" data-stat-val="${totalTouchVal}" data-target-tier="red" data-cs-level="${touchCS}" title="Roll Attack [Target: Red] (Total: ${totalTouchVal})">Red</div>
+        <div class="qa-cell bg-gray rollable-qa-btn" data-qa-weapon-attack data-qa-universal-roll="${esc(weaponName)} Attack" data-stat-name="${esc(touchStatName)}" data-stat-val="${totalTouchVal}" data-target-tier="standard" data-cs-level="${touchCS}" title="Roll Standard Attack (${touchStatName}: ${totalTouchVal})">Attack</div>
+        <div class="qa-cell bg-green rollable-qa-btn" data-qa-weapon-attack data-qa-universal-roll="${esc(weaponName)} Attack" data-stat-name="${esc(touchStatName)}" data-stat-val="${totalTouchVal}" data-target-tier="green" data-cs-level="${touchCS}" title="Roll Attack [Target: Green] (Total: ${totalTouchVal})">Green</div>
+        <div class="qa-cell bg-yellow rollable-qa-btn" data-qa-weapon-attack data-qa-universal-roll="${esc(weaponName)} Attack" data-stat-name="${esc(touchStatName)}" data-stat-val="${totalTouchVal}" data-target-tier="yellow" data-cs-level="${touchCS}" title="Roll Attack [Target: Yellow] (Total: ${totalTouchVal})">Yellow</div>
+        <div class="qa-cell bg-red rollable-qa-btn" data-qa-weapon-attack data-qa-universal-roll="${esc(weaponName)} Attack" data-stat-name="${esc(touchStatName)}" data-stat-val="${totalTouchVal}" data-target-tier="red" data-cs-level="${touchCS}" title="Roll Attack [Target: Red] (Total: ${totalTouchVal})">Red</div>
       </div>
       <!-- Row 3: Standard and Critical Damage -->
       <div class="qa-grid-2">
@@ -4448,15 +4449,30 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
     </div>
   `;
 
+  const effectsCardHtml = `
+    <div class="qa-table-card qa-effects-card">
+      <div class="qa-table-header text-bold">Effets</div>
+      <div class="qa-effects-body">
+        <label class="qa-effect-option${quickAccessD100Mode === 'chance' ? ' is-active' : ''}">
+          <input type="checkbox" class="qa-d100-mode" data-qa-d100-mode="chance" ${quickAccessD100Mode === 'chance' ? 'checked' : ''}> Effet de chance
+        </label>
+        <label class="qa-effect-option${quickAccessD100Mode === 'malchance' ? ' is-active' : ''}">
+          <input type="checkbox" class="qa-d100-mode" data-qa-d100-mode="malchance" ${quickAccessD100Mode === 'malchance' ? 'checked' : ''}> Effet de malchance
+        </label>
+        <label class="qa-effect-option${quickAccessOpportunityAttack ? ' is-active' : ''}">
+          <input type="checkbox" class="qa-opportunity-attack" ${quickAccessOpportunityAttack ? 'checked' : ''}> Attaque d'opportunité
+        </label>
+      </div>
+    </div>
+  `;
+
   return `
     <div class="quick-access-section">
       <div class="quick-access-title-row">
         <h3 class="quick-access-main-title">⚡ Quick Access</h3>
-        <div class="qa-d100-controls">
-          <label><input type="checkbox" class="qa-d100-mode" data-qa-d100-mode="chance" ${quickAccessD100Mode === 'chance' ? 'checked' : ''}> Effet Chance</label>
-          <label><input type="checkbox" class="qa-d100-mode" data-qa-d100-mode="malchance" ${quickAccessD100Mode === 'malchance' ? 'checked' : ''}> Effet malchance</label>
-        </div>
       </div>
+      ${effectsCardHtml}
+      <div class="qa-separator"></div>
       ${weaponTableHtml}
       <div class="qa-separator"></div>
       ${skillsTableHtml}
@@ -7046,7 +7062,13 @@ function bindEvents() {
             quickAccessVsIntensity = '';
             if (intensityInput) intensityInput.value = '';
           }
-          rollUniversalCheck(name, statVal, targetTier, csLevel, vsIntensity);
+          let rollName = name;
+          if (btn.hasAttribute('data-qa-weapon-attack') && quickAccessOpportunityAttack) {
+            rollName = `${name} (Attaque d'opportunité)`;
+            quickAccessOpportunityAttack = false;
+            render();
+          }
+          rollUniversalCheck(rollName, statVal, targetTier, csLevel, vsIntensity);
         }
       }
     });
@@ -7059,6 +7081,12 @@ function bindEvents() {
   app.querySelectorAll('.qa-d100-mode').forEach((checkbox) => {
     checkbox.addEventListener('change', () => {
       quickAccessD100Mode = checkbox.checked ? checkbox.dataset.qaD100Mode || '' : '';
+      render();
+    });
+  });
+  app.querySelectorAll('.qa-opportunity-attack').forEach((checkbox) => {
+    checkbox.addEventListener('change', () => {
+      quickAccessOpportunityAttack = checkbox.checked;
       render();
     });
   });

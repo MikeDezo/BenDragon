@@ -2215,6 +2215,43 @@ body.col-resizing * {
   accent-color: var(--accent);
 }
 
+.qa-effects-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 8px 12px;
+  background: var(--paper-deep);
+}
+
+.qa-effect-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: var(--ink);
+  font: 600 calc(11px * var(--font-scale, 1)) 'DM Mono', monospace;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.12s ease;
+}
+
+.qa-effect-option:hover {
+  background: rgba(14, 34, 70, 0.08);
+}
+
+.qa-effect-option.is-active {
+  background: rgba(14, 34, 70, 0.14);
+  color: #0e2246;
+}
+
+.qa-effect-option input {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 .qa-table-card {
   border: 1px solid var(--ink);
   background: var(--paper);
