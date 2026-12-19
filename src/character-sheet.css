@@ -2040,6 +2040,51 @@ body.col-resizing * {
   border-right: 0;
 }
 
+.excel-cell.action-label-with-use {
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 4px 2px 6px;
+}
+
+.action-label-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.action-use-btn {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border: 1px solid #7a7e77;
+  border-radius: 3px;
+  background: #fdfcf9;
+  color: #1a1e1b;
+  font-family: inherit;
+  font-size: calc(8.5px * var(--font-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, transform 0.08s ease;
+}
+
+.action-use-btn:hover:not(:disabled) {
+  background: #0e2246;
+  border-color: #0e2246;
+  color: #ffffff;
+}
+
+.action-use-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.action-use-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 @keyframes actionTotalBlink {
   0%, 100% {
     background-color: #f8cbad;

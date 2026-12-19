@@ -5036,12 +5036,18 @@ function statsPage(character) {
             <div class="excel-cell bg-peach text-bold label-cell actions-total-label actions-row-divider">Action Total</div>
             <div class="excel-cell bg-peach text-bold calc-cell actions-row-end actions-row-divider action-total-cell${actionTotalClasses}"${actionTotalAttrs}${actionTotalTitleAttr}><span class="auto-value" id="calc-action-total">${actionTotalDisplayValue}</span><span class="action-total-raw" id="calc-action-total-raw">${actionTotalRawText}</span></div>
 
-            <div class="excel-cell bg-peach text-bold label-cell actions-row-divider">Full Restante</div>
+            <div class="excel-cell bg-peach text-bold label-cell action-label-with-use actions-row-divider">
+              <span class="action-label-text">Full Restante</span>
+              <button type="button" class="action-use-btn" data-use-action="full" title="Utiliser 1 action Full"${!canEditCurrent() ? ' disabled' : ''}>USE</button>
+            </div>
             <div class="excel-cell bg-light input-cell actions-row-divider">${editable('stats.FullRestante', fullRestante, 'stat-input-cell', '0')}</div>
             <div class="excel-cell bg-peach text-bold label-cell actions-row-divider">Free Block</div>
             <div class="excel-cell bg-light input-cell actions-row-end actions-row-divider">${editable('stats.FreeBlock', freeBlock, 'stat-input-cell', '0')}</div>
 
-            <div class="excel-cell bg-peach text-bold label-cell">Free Restante</div>
+            <div class="excel-cell bg-peach text-bold label-cell action-label-with-use">
+              <span class="action-label-text">Free Restante</span>
+              <button type="button" class="action-use-btn" data-use-action="free" title="Utiliser 1 action Free"${!canEditCurrent() ? ' disabled' : ''}>USE</button>
+            </div>
             <div class="excel-cell bg-light input-cell">${editable('stats.FreeRestante', freeRestante, 'stat-input-cell', '0')}</div>
             <div class="excel-cell bg-peach text-bold label-cell">Combo</div>
             <div class="excel-cell bg-light input-cell actions-row-end">${editable('stats.Combo', combo, 'stat-input-cell', '0')}</div>
@@ -7292,6 +7298,26 @@ function bindEvents() {
       e.preventDefault();
       e.stopPropagation();
       openActionTotalRollModal();
+    });
+  });
+  app.querySelectorAll('[data-use-action]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const character = currentCharacter();
+      if (!character || !canEditCurrent()) return;
+      const costType = btn.dataset.useAction;
+      const actionCheck = getRemainingActionInfo(character, costType);
+      if (actionCheck.required && !actionCheck.available) {
+        playWrongAnswerSound();
+        if (OBR.isAvailable && OBR.notification?.show) {
+          OBR.notification.show(`Aucune action ${actionCheck.label} restante (0).`, 'WARNING');
+        }
+        return;
+      }
+      if (consumeCharacterAction(character, costType)) {
+        render();
+      }
     });
   });
   if (pendingActionTotalRoll) {
