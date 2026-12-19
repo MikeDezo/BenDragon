@@ -2825,18 +2825,21 @@ function rollResultBannerHtml() {
         ? `${activeRollResult.diceStr} (${activeRollResult.individualRolls.join(' + ')}) ${bonusStr}`
         : `${activeRollResult.diceStr} ${bonusStr}`;
     const multiplierDetail = activeRollResult.multiplier !== 1 ? ` x ${activeRollResult.multiplier}` : '';
+    const outcomeText = `${activeRollResult.multiplier > 1 ? 'Critical Damage' : activeRollResult.multiplier < 1 ? 'Half Damage' : 'Damage'}: ${activeRollResult.total}`;
     return `<div class="roll-result-banner banner-red">
       <div class="roll-result-info">
-        <div class="roll-result-title">
-          <span class="roll-char-name">${esc(activeRollResult.charName)}</span>
-          <span class="roll-stat-tag">Damage &bull; <strong>${esc(activeRollResult.label)}</strong></span>
+        <div class="roll-result-title roll-scroll-viewport">
+          <span class="roll-scroll-track">
+            <span class="roll-char-name">${esc(activeRollResult.charName)}</span>
+            <span class="roll-stat-tag">Damage &bull; <strong>${esc(activeRollResult.label)}</strong></span>
+          </span>
         </div>
-        <div class="roll-result-detail">
-          ${diceDetail}${multiplierDetail} = <strong class="roll-score-num">${activeRollResult.total}</strong>
+        <div class="roll-result-detail roll-scroll-viewport">
+          <span class="roll-scroll-track">${diceDetail}${multiplierDetail} = <strong class="roll-score-num">${activeRollResult.total}</strong></span>
         </div>
       </div>
       <div class="roll-result-outcome outcome-red">
-        ${activeRollResult.multiplier > 1 ? 'Critical Damage' : activeRollResult.multiplier < 1 ? 'Half Damage' : 'Damage'}: ${activeRollResult.total}
+        <span class="roll-scroll-viewport"><span class="roll-scroll-track">${esc(outcomeText)}</span></span>
       </div>
       <button type="button" class="roll-result-close" id="dismiss-roll-result" title="Dismiss result">&times;</button>
     </div>`;
@@ -2846,16 +2849,18 @@ function rollResultBannerHtml() {
     const bonusStr = activeRollResult.bonus > 0 ? `+ ${activeRollResult.bonus}` : (activeRollResult.bonus < 0 ? `- ${Math.abs(activeRollResult.bonus)}` : '');
     return `<div class="roll-result-banner banner-green">
       <div class="roll-result-info">
-        <div class="roll-result-title">
-          <span class="roll-char-name">${esc(activeRollResult.charName)}</span>
-          <span class="roll-stat-tag">Initiative &bull; <strong>${esc(activeRollResult.label)}</strong> (Bonus: <strong>${activeRollResult.bonus >= 0 ? `+${activeRollResult.bonus}` : activeRollResult.bonus}</strong>)</span>
+        <div class="roll-result-title roll-scroll-viewport">
+          <span class="roll-scroll-track">
+            <span class="roll-char-name">${esc(activeRollResult.charName)}</span>
+            <span class="roll-stat-tag">Initiative &bull; <strong>${esc(activeRollResult.label)}</strong> (Bonus: <strong>${activeRollResult.bonus >= 0 ? `+${activeRollResult.bonus}` : activeRollResult.bonus}</strong>)</span>
+          </span>
         </div>
-        <div class="roll-result-detail">
-          1D12 (${activeRollResult.d12 ?? activeRollResult.total - activeRollResult.bonus}) ${bonusStr} = <strong class="roll-score-num">${activeRollResult.total}</strong>
+        <div class="roll-result-detail roll-scroll-viewport">
+          <span class="roll-scroll-track">1D12 (${activeRollResult.d12 ?? activeRollResult.total - activeRollResult.bonus}) ${bonusStr} = <strong class="roll-score-num">${activeRollResult.total}</strong></span>
         </div>
       </div>
       <div class="roll-result-outcome outcome-green">
-        Initiative: ${activeRollResult.total}
+        <span class="roll-scroll-viewport"><span class="roll-scroll-track">Initiative: ${activeRollResult.total}</span></span>
       </div>
       <button type="button" class="roll-result-close" id="dismiss-roll-result" title="Dismiss result">&times;</button>
     </div>`;
@@ -2864,16 +2869,18 @@ function rollResultBannerHtml() {
   if (activeRollResult.type === 'effect') {
     return `<div class="roll-result-banner banner-${activeRollResult.colorTone || 'green'}">
       <div class="roll-result-info">
-        <div class="roll-result-title">
-          <span class="roll-char-name">${esc(activeRollResult.charName)}</span>
-          <span class="roll-stat-tag">Effect &bull; <strong>${esc(activeRollResult.label)}</strong></span>
+        <div class="roll-result-title roll-scroll-viewport">
+          <span class="roll-scroll-track">
+            <span class="roll-char-name">${esc(activeRollResult.charName)}</span>
+            <span class="roll-stat-tag">Effect &bull; <strong>${esc(activeRollResult.label)}</strong></span>
+          </span>
         </div>
-        <div class="roll-result-detail">
-          ${esc(activeRollResult.outcomeLabel)}
+        <div class="roll-result-detail roll-scroll-viewport">
+          <span class="roll-scroll-track">${esc(activeRollResult.outcomeLabel)}</span>
         </div>
       </div>
       <div class="roll-result-outcome outcome-${activeRollResult.colorTone || 'green'}">
-        ${esc(activeRollResult.outcomeLabel)}
+        <span class="roll-scroll-viewport"><span class="roll-scroll-track">${esc(activeRollResult.outcomeLabel)}</span></span>
       </div>
       <button type="button" class="roll-result-close" id="dismiss-roll-result" title="Dismiss result">&times;</button>
     </div>`;
@@ -2889,20 +2896,42 @@ function rollResultBannerHtml() {
 
   return `<div class="roll-result-banner banner-${activeRollResult.colorTone}">
     <div class="roll-result-info">
-      <div class="roll-result-title">
-        <span class="roll-char-name">${esc(activeRollResult.charName)}</span>
-        <span class="roll-stat-tag">${esc(activeRollResult.statName)} (Value: <strong>${activeRollResult.statValue}</strong> &rarr; Rank: <strong>${esc(activeRollResult.rankName)}</strong>)${csTag}</span>
-        ${targetTag}
+      <div class="roll-result-title roll-scroll-viewport">
+        <span class="roll-scroll-track">
+          <span class="roll-char-name">${esc(activeRollResult.charName)}</span>
+          <span class="roll-stat-tag">${esc(activeRollResult.statName)} (Value: <strong>${activeRollResult.statValue}</strong> &rarr; Rank: <strong>${esc(activeRollResult.rankName)}</strong>)${csTag}</span>
+          ${targetTag}
+        </span>
       </div>
-      <div class="roll-result-detail">
-        D100 Roll: <strong class="roll-score-num">${activeRollResult.roll}</strong>${activeRollResult.rollMode && typeof activeRollResult.originalRoll === 'number' ? ` <span>(Effet ${activeRollResult.rollMode === 'chance' ? 'Chance' : 'Malchance'}: ${activeRollResult.originalRoll} → ${activeRollResult.roll})</span>` : ''}
+      <div class="roll-result-detail roll-scroll-viewport">
+        <span class="roll-scroll-track">D100 Roll: <strong class="roll-score-num">${activeRollResult.roll}</strong>${activeRollResult.rollMode && typeof activeRollResult.originalRoll === 'number' ? ` <span>(Effet ${activeRollResult.rollMode === 'chance' ? 'Chance' : 'Malchance'}: ${activeRollResult.originalRoll} → ${activeRollResult.roll})</span>` : ''}</span>
       </div>
     </div>
     <div class="roll-result-outcome outcome-${activeRollResult.colorTone}">
-      ${esc(activeRollResult.outcomeLabel)}
+      <span class="roll-scroll-viewport"><span class="roll-scroll-track">${esc(activeRollResult.outcomeLabel)}</span></span>
     </div>
     <button type="button" class="roll-result-close" id="dismiss-roll-result" title="Dismiss result">&times;</button>
   </div>`;
+}
+
+function updateRollBannerOverflow() {
+  app.querySelectorAll('.roll-result-banner .roll-scroll-viewport').forEach((viewport) => {
+    const track = viewport.querySelector('.roll-scroll-track');
+    if (!track) return;
+    track.classList.remove('is-scrolling');
+    track.style.removeProperty('--roll-scroll-dist');
+    track.style.removeProperty('--roll-scroll-duration');
+    const overflow = Math.ceil(track.scrollWidth - viewport.clientWidth);
+    if (overflow > 2) {
+      const durationSec = Math.max(4, Math.min(18, overflow / 35 + 2.5));
+      track.style.setProperty('--roll-scroll-dist', `-${overflow}px`);
+      track.style.setProperty('--roll-scroll-duration', `${durationSec.toFixed(2)}s`);
+      track.classList.add('is-scrolling');
+      viewport.title = track.textContent.trim();
+    } else {
+      viewport.removeAttribute('title');
+    }
+  });
 }
 
 let rollFilter = 'all';
@@ -6026,6 +6055,8 @@ function render(focusPath = null, selectAll = false) {
   </div>`;
   bindEvents();
   autoResizeAllTextareas(app);
+  updateRollBannerOverflow();
+  requestAnimationFrame(updateRollBannerOverflow);
 
   if (targetPath) {
     const el = app.querySelector(`[data-path="${targetPath.replace(/"/g, '\\"')}"]`);
@@ -6673,6 +6704,7 @@ if (typeof window !== 'undefined') {
       document.documentElement.style.setProperty('--sheet-height', '100%');
     }
     autoResizeAllTextareas();
+    updateRollBannerOverflow();
   });
 }
 

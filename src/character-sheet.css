@@ -2683,6 +2683,13 @@ body.col-resizing * {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  width: 100%;
+  max-width: 100%;
+  height: calc(74px * var(--font-scale, 1));
+  min-height: calc(74px * var(--font-scale, 1));
+  max-height: calc(74px * var(--font-scale, 1));
+  box-sizing: border-box;
+  overflow: hidden;
   padding: 10px 14px;
   margin-bottom: 14px;
   border: 2px solid #7a7e77;
@@ -2723,16 +2730,56 @@ body.col-resizing * {
 .roll-result-info {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 4px;
+  flex: 1 1 0;
   min-width: 0;
+  overflow: hidden;
+}
+
+.roll-scroll-viewport {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  min-width: 0;
+  width: 100%;
+}
+
+.roll-scroll-track {
+  display: inline-block;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.roll-result-title .roll-scroll-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.roll-scroll-track.is-scrolling {
+  animation: rollBannerMarquee var(--roll-scroll-duration, 6s) ease-in-out infinite;
+}
+
+.roll-result-banner:hover .roll-scroll-track.is-scrolling {
+  animation-play-state: paused;
+}
+
+@keyframes rollBannerMarquee {
+  0%, 15% {
+    transform: translateX(0);
+  }
+  45%, 60% {
+    transform: translateX(var(--roll-scroll-dist, 0px));
+  }
+  90%, 100% {
+    transform: translateX(0);
+  }
 }
 
 .roll-result-title {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
   font-size: calc(12px * var(--font-scale, 1));
+  line-height: 1.25;
 }
 
 .roll-char-name {
@@ -2750,6 +2797,7 @@ body.col-resizing * {
 .roll-result-detail {
   font-size: calc(12px * var(--font-scale, 1));
   color: #333734;
+  line-height: 1.25;
 }
 
 .roll-score-num {
@@ -2758,6 +2806,8 @@ body.col-resizing * {
 }
 
 .roll-result-outcome {
+  flex: 0 1 auto;
+  max-width: 42%;
   padding: 6px 14px;
   font-weight: 700;
   font-size: calc(13px * var(--font-scale, 1));
@@ -2765,7 +2815,12 @@ body.col-resizing * {
   letter-spacing: 0.05em;
   border-radius: 3px;
   white-space: nowrap;
+  overflow: hidden;
   box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+}
+
+.roll-result-outcome .roll-scroll-viewport {
+  display: block;
 }
 
 .outcome-green {
@@ -2790,6 +2845,7 @@ body.col-resizing * {
 }
 
 .roll-result-close {
+  flex-shrink: 0;
   background: transparent;
   border: 0;
   font-size: calc(18px * var(--font-scale, 1));
