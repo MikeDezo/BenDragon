@@ -4475,12 +4475,12 @@ function statsPage(character) {
               <div class="excel-cell bg-gray text-bold input-cell static-text">1D12 +</div>
             </div>
             <div class="excel-row mini-row">
-              <div class="excel-cell bg-blue text-bold label-cell rollable-stat" data-roll-initiative="First round" data-bonus="${firstRoundBonus}" title="Click to roll Initiative (First round): 1D12 + ${firstRoundBonus}">First round</div>
-              <div class="excel-cell bg-blue text-bold calc-cell rollable-stat" data-roll-initiative="First round" data-bonus="${firstRoundBonus}" title="Click to roll Initiative (First round): 1D12 + ${firstRoundBonus}"><span class="auto-value" id="calc-first-round">${firstRoundBonus}</span></div>
+              <div class="excel-cell bg-blue text-bold label-cell">First round</div>
+              <div class="excel-cell bg-blue text-bold calc-cell"><span class="auto-value" id="calc-first-round">${firstRoundBonus}</span></div>
             </div>
             <div class="excel-row mini-row">
-              <div class="excel-cell bg-coral text-bold label-cell rollable-stat" data-roll-initiative="Next Rounds" data-bonus="${nextRoundsBonus}" title="Click to roll Initiative (Next Rounds): 1D12 + ${nextRoundsBonus}">Next Rounds</div>
-              <div class="excel-cell bg-coral text-bold calc-cell rollable-stat" data-roll-initiative="Next Rounds" data-bonus="${nextRoundsBonus}" title="Click to roll Initiative (Next Rounds): 1D12 + ${nextRoundsBonus}"><span class="auto-value" id="calc-next-rounds">${nextRoundsBonus}</span></div>
+              <div class="excel-cell bg-coral text-bold label-cell">Next Rounds</div>
+              <div class="excel-cell bg-coral text-bold calc-cell"><span class="auto-value" id="calc-next-rounds">${nextRoundsBonus}</span></div>
             </div>
           </div>
 
@@ -4589,22 +4589,10 @@ function updateStatsCalculations() {
   if (actEl) actEl.textContent = actionTotal;
 
   const frEl = app.querySelector('#calc-first-round');
-  if (frEl) {
-    frEl.textContent = firstRoundBonus;
-    frEl.closest('.excel-row')?.querySelectorAll('[data-roll-initiative="First round"]').forEach((el) => {
-      el.dataset.bonus = firstRoundBonus;
-      el.title = `Click to roll Initiative (First round): 1D12 + ${firstRoundBonus}`;
-    });
-  }
+  if (frEl) frEl.textContent = firstRoundBonus;
 
   const nrEl = app.querySelector('#calc-next-rounds');
-  if (nrEl) {
-    nrEl.textContent = nextRoundsBonus;
-    nrEl.closest('.excel-row')?.querySelectorAll('[data-roll-initiative="Next Rounds"]').forEach((el) => {
-      el.dataset.bonus = nextRoundsBonus;
-      el.title = `Click to roll Initiative (Next Rounds): 1D12 + ${nextRoundsBonus}`;
-    });
-  }
+  if (nrEl) nrEl.textContent = nextRoundsBonus;
 
   const selectedWIdx = character.data?.quickAccessWeaponSlot ?? (Array.isArray(character?.data?.quickAccessWeaponSlots) ? character.data.quickAccessWeaponSlots[0] : 0);
   const weaponInfo = getSelectedWeaponDamageInfo(character, selectedWIdx);
