@@ -2921,27 +2921,102 @@ function addRollToHistory(roll) {
   queueSave(300);
 }
 
-function resetActionTotalRollForCharacter(characterId, charName = null) {
+const resetInitiativeRollIds = new Set();
+
+function getCharacterStatSum(character) {
+  const st = character?.data?.stats || {};
+  const fighting = parseFloat(st.Fighting ?? st['Combat Capacity'] ?? '6') || 0;
+  const strength = parseFloat(st.Strength ?? '6') || 0;
+  const agility = parseFloat(st.Agility ?? '6') || 0;
+  const endurance = parseFloat(st.Endurance ?? '6') || 0;
+  const speed = parseFloat(st.Speed ?? st.Movement ?? '6') || 0;
+  const intelligence = parseFloat(st.Intelligence ?? '6') || 0;
+  const wisdom = parseFloat(st.Wisdom ?? '6') || 0;
+  const intuition = parseFloat(st.Intuition ?? '6') || 0;
+  const psyche = parseFloat(st.Psyche ?? '6') || 0;
+  return fighting + strength + agility + endurance + speed + intelligence + wisdom + intuition + psyche;
+}
+
+function isDefensiveActionName(name, skillType = '') {
+  const normalizedType = String(skillType || '').trim().toLowerCase();
+  if (normalizedType === 'defense' || normalizedType === 'défense') return true;
+  const normalizedName = String(name || '').trim().toLowerCase();
+  return /\b(block|blocage|dodge|esquive|parry|pary|parade)\b/.test(normalizedName);
+}
+
+function parseActionCostType(actionType, { kind = '', name = '', skillType = '', isOpportunityAttack = false } = {}) {
+  if (kind === 'weapon-attack') {
+    return isOpportunityAttack ? 'free' : 'full';
+  }
+  const normalized = String(actionType || '').trim().toLowerCase();
+  if (normalized) {
+    if (normalized.includes('free') || normalized.includes('libre')) return 'free';
+    if (normalized === 'normal' || normalized.includes('full') || normalized.includes('compl')) return 'full';
+  }
+  if (kind === 'skill' && isDefensiveActionName(name, skillType)) {
+    return 'full';
+  }
+  return null;
+}
+
+function consumeCharacterAction(character, costType) {
+  if (!character || (costType !== 'full' && costType !== 'free')) return null;
+  character.data ??= {};
+  character.data.stats ??= {};
+  const field = costType === 'free' ? 'FreeRestante' : 'FullRestante';
+  const current = parseInt(character.data.stats[field], 10);
+  const safeCurrent = Number.isFinite(current) ? current : 0;
+  const next = Math.max(0, safeCurrent - 1);
+  character.data.stats[field] = String(next);
+  character.updatedAt = Date.now();
+  state.updatedAt = Date.now();
+  queueSave(300);
+  return { field, previous: safeCurrent, next };
+}
+
+function resetActionTotalRollForCharacter(characterId, charName = null, rollId = null) {
+  if (rollId && resetInitiativeRollIds.has(rollId)) return false;
   const charEntry = Object.entries(state.characters).find(
     ([id, c]) => (characterId && id === characterId) || (!characterId && charName && c.name === charName)
   );
   const targetChar = charEntry ? charEntry[1] : null;
-  if (!targetChar?.data?.actionTotalRoll) return false;
-  delete targetChar.data.actionTotalRoll;
-  targetChar.updatedAt = Date.now();
-  state.updatedAt = Date.now();
-  queueSave(300);
-  return true;
+  if (!targetChar) return false;
+  if (rollId) {
+    resetInitiativeRollIds.add(rollId);
+    if (resetInitiativeRollIds.size > 100) {
+      const oldest = resetInitiativeRollIds.values().next().value;
+      if (oldest) resetInitiativeRollIds.delete(oldest);
+    }
+  }
+  targetChar.data ??= {};
+  targetChar.data.stats ??= {};
+  const hadActionTotalRoll = Boolean(targetChar.data.actionTotalRoll);
+  if (hadActionTotalRoll) {
+    delete targetChar.data.actionTotalRoll;
+  }
+  const actionTotalInfo = computeActionTotalInfo(getCharacterStatSum(targetChar));
+  const baseActionsStr = String(actionTotalInfo.baseActions);
+  const fullChanged = String(targetChar.data.stats.FullRestante ?? '') !== baseActionsStr;
+  const freeChanged = String(targetChar.data.stats.FreeRestante ?? '') !== baseActionsStr;
+  targetChar.data.stats.FullRestante = baseActionsStr;
+  targetChar.data.stats.FreeRestante = baseActionsStr;
+  if (hadActionTotalRoll || fullChanged || freeChanged) {
+    targetChar.updatedAt = Date.now();
+    state.updatedAt = Date.now();
+    queueSave(300);
+    return true;
+  }
+  return false;
 }
 
-function recordInitiative(characterId, charName, playerName, isAssigned, label, bonus, d12, total) {
+function recordInitiative(characterId, charName, playerName, isAssigned, label, bonus, d12, total, rollId = null) {
   state.initiativeTracker ??= {};
   const charEntry = Object.entries(state.characters).find(([id, c]) => id === characterId || c.name === charName);
   const effectiveId = characterId || (charEntry ? charEntry[0] : (charName || 'unknown'));
   const effectiveAssigned = charEntry ? Boolean(charEntry[1].ownerId) : Boolean(isAssigned);
   const inCombat = charEntry ? (charEntry[1].data?.inCombat !== false) : true;
 
-  resetActionTotalRollForCharacter(effectiveId, charName);
+  resetActionTotalRollForCharacter(effectiveId, charName, rollId);
 
   state.initiativeTracker[effectiveId] = {
     characterId: effectiveId,
@@ -2958,8 +3033,8 @@ function recordInitiative(characterId, charName, playerName, isAssigned, label, 
   queueSave(300);
 }
 
-function displayAndAnnounceInitiativeResult(label, bonus, d12Val, total, charName, playerName, broadcast = true, characterId = null) {
-  const currentRollId = `roll_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+function displayAndAnnounceInitiativeResult(label, bonus, d12Val, total, charName, playerName, broadcast = true, characterId = null, rollId = null) {
+  const currentRollId = rollId || `roll_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
   const bonusNum = parseInt(bonus) || 0;
   const d12Num = parseInt(d12Val) || 0;
   const totalNum = parseInt(total) || (d12Num + bonusNum);
@@ -2994,7 +3069,7 @@ function displayAndAnnounceInitiativeResult(label, bonus, d12Val, total, charNam
     colorTone: 'green'
   });
 
-  recordInitiative(characterId, charName, playerName, null, label, bonusNum, d12Num, totalNum);
+  recordInitiative(characterId, charName, playerName, null, label, bonusNum, d12Num, totalNum, currentRollId);
 
   if (broadcast && OBR.isAvailable && OBR.broadcast) {
     try {
@@ -3094,6 +3169,17 @@ function displayAndAnnounceRollResult(statName, statValue, rolledTotal, charName
     const targetChar = (characterId && state.characters[characterId]) || (broadcast ? currentCharacter() : null);
     if (targetChar && (broadcast || !OBR.isAvailable)) {
       targetChar.data ??= {};
+      targetChar.data.stats ??= {};
+      const previousEffective = targetChar.data.actionTotalRoll && targetChar.data.actionTotalRoll.rawTenths === actionTotalRoll.rawTenths
+        ? Number(targetChar.data.actionTotalRoll.resolvedActions)
+        : actionTotalRoll.roundDown;
+      const actionDelta = actionTotalRounding.resolvedActions - (Number.isFinite(previousEffective) ? previousEffective : actionTotalRoll.roundDown);
+      if (actionDelta !== 0) {
+        const curFull = parseInt(targetChar.data.stats.FullRestante, 10);
+        const curFree = parseInt(targetChar.data.stats.FreeRestante, 10);
+        targetChar.data.stats.FullRestante = String(Math.max(0, (Number.isFinite(curFull) ? curFull : 0) + actionDelta));
+        targetChar.data.stats.FreeRestante = String(Math.max(0, (Number.isFinite(curFree) ? curFree : 0) + actionDelta));
+      }
       targetChar.data.actionTotalRoll = {
         rawTenths: actionTotalRoll.rawTenths,
         resolvedActions: actionTotalRounding.resolvedActions,
@@ -3830,11 +3916,11 @@ async function rollInitiative(label, bonusVal) {
   const bonus = parseInt(bonusVal) || 0;
   const charName = character?.name || 'Character';
 
-  if (resetActionTotalRollForCharacter(charId, charName)) {
+  const rollId = `roll_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+  if (resetActionTotalRollForCharacter(charId, charName, rollId)) {
     render();
   }
 
-  const rollId = `roll_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
   const timestamp = Date.now();
   let playerId = 'local-player';
   let playerName = user?.name || 'Player';
@@ -3898,7 +3984,7 @@ async function rollInitiative(label, bonusVal) {
   } else {
     const d12 = Math.floor(Math.random() * 12) + 1;
     const total = d12 + bonus;
-    displayAndAnnounceInitiativeResult(label, bonus, d12, total, charName, playerName, false, charId);
+    displayAndAnnounceInitiativeResult(label, bonus, d12, total, charName, playerName, false, charId, rollId);
   }
 }
 
@@ -3908,11 +3994,11 @@ async function rollInitiativeForCharacter(charId, label, bonusVal) {
   const charName = character?.name || 'Character';
   const bonus = parseInt(bonusVal) || 0;
 
-  if (resetActionTotalRollForCharacter(charId, charName)) {
+  const rollId = `roll_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+  if (resetActionTotalRollForCharacter(charId, charName, rollId)) {
     render();
   }
 
-  const rollId = `roll_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
   const timestamp = Date.now();
   let playerId = user?.id || 'local-player';
   let playerName = user?.name || 'DM';
@@ -3972,7 +4058,7 @@ async function rollInitiativeForCharacter(charId, label, bonusVal) {
   } else {
     const d12 = Math.floor(Math.random() * 12) + 1;
     const total = d12 + bonus;
-    displayAndAnnounceInitiativeResult(label, bonus, d12, total, charName, playerName, false, charId);
+    displayAndAnnounceInitiativeResult(label, bonus, d12, total, charName, playerName, false, charId, rollId);
   }
 }
 
@@ -4325,6 +4411,12 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
   const skill = (rawSkills.length > 0 && rawSkills[selectedSkillIdx]) ? rawSkills[selectedSkillIdx] : [];
   const skillName = getTableCell(skill, tables.Skills, 0) || (rawSkills.length > 0 ? `Skill ${selectedSkillIdx + 1}` : 'Skill');
   const selectedSkillType = String(getTableCell(skill, tables.Skills, 1) || '').trim();
+  const skillActionType = String(getTableCell(skill, tables.Skills, 4) || '').trim();
+  const skillActionCostType = parseActionCostType(skillActionType, {
+    kind: 'skill',
+    name: skillName,
+    skillType: selectedSkillType
+  }) || '';
   const selectedSkillTypeColor = getSkillTypeColor(selectedSkillType);
   const selectedSkillTypeTextColor = getContrastTextColor(selectedSkillTypeColor);
   const skillFocusCost = getTableCell(skill, tables.Skills, 5);
@@ -4370,10 +4462,10 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
       </div>
       <!-- Row 1: 4 columns for Karma target tiers -->
       <div class="qa-grid-4">
-        <div class="qa-cell bg-gray rollable-qa-btn" data-qa-skill-roll data-focus-cost-dependent="${isDependentFocusCost}" data-qa-universal-roll="${esc(skillName)}" data-stat-name="${esc(skillStatName)}" data-stat-val="${skillStatVal}" data-touch-bonus="${skillTouchBonus}" data-cs-level="${csLevel}" data-target-tier="standard" title="Roll Standard ${esc(skillName)} (${rankLabel})">No Karma</div>
-        <div class="qa-cell bg-green rollable-qa-btn" data-qa-skill-roll data-focus-cost-dependent="${isDependentFocusCost}" data-qa-universal-roll="${esc(skillName)}" data-stat-name="${esc(skillStatName)}" data-stat-val="${skillStatVal}" data-touch-bonus="${skillTouchBonus}" data-cs-level="${csLevel}" data-target-tier="green" title="Roll ${esc(skillName)} [Target: Green] (${rankLabel})">Green</div>
-        <div class="qa-cell bg-yellow rollable-qa-btn" data-qa-skill-roll data-focus-cost-dependent="${isDependentFocusCost}" data-qa-universal-roll="${esc(skillName)}" data-stat-name="${esc(skillStatName)}" data-stat-val="${skillStatVal}" data-touch-bonus="${skillTouchBonus}" data-cs-level="${csLevel}" data-target-tier="yellow" title="Roll ${esc(skillName)} [Target: Yellow] (${rankLabel})">Yellow</div>
-        <div class="qa-cell bg-red rollable-qa-btn" data-qa-skill-roll data-focus-cost-dependent="${isDependentFocusCost}" data-qa-universal-roll="${esc(skillName)}" data-stat-name="${esc(skillStatName)}" data-stat-val="${skillStatVal}" data-touch-bonus="${skillTouchBonus}" data-cs-level="${csLevel}" data-target-tier="red" title="Roll ${esc(skillName)} [Target: Red] (${rankLabel})">Red</div>
+        <div class="qa-cell bg-gray rollable-qa-btn" data-qa-skill-roll data-qa-action-cost="${esc(skillActionCostType)}" data-focus-cost-dependent="${isDependentFocusCost}" data-qa-universal-roll="${esc(skillName)}" data-stat-name="${esc(skillStatName)}" data-stat-val="${skillStatVal}" data-touch-bonus="${skillTouchBonus}" data-cs-level="${csLevel}" data-target-tier="standard" title="Roll Standard ${esc(skillName)} (${rankLabel})">No Karma</div>
+        <div class="qa-cell bg-green rollable-qa-btn" data-qa-skill-roll data-qa-action-cost="${esc(skillActionCostType)}" data-focus-cost-dependent="${isDependentFocusCost}" data-qa-universal-roll="${esc(skillName)}" data-stat-name="${esc(skillStatName)}" data-stat-val="${skillStatVal}" data-touch-bonus="${skillTouchBonus}" data-cs-level="${csLevel}" data-target-tier="green" title="Roll ${esc(skillName)} [Target: Green] (${rankLabel})">Green</div>
+        <div class="qa-cell bg-yellow rollable-qa-btn" data-qa-skill-roll data-qa-action-cost="${esc(skillActionCostType)}" data-focus-cost-dependent="${isDependentFocusCost}" data-qa-universal-roll="${esc(skillName)}" data-stat-name="${esc(skillStatName)}" data-stat-val="${skillStatVal}" data-touch-bonus="${skillTouchBonus}" data-cs-level="${csLevel}" data-target-tier="yellow" title="Roll ${esc(skillName)} [Target: Yellow] (${rankLabel})">Yellow</div>
+        <div class="qa-cell bg-red rollable-qa-btn" data-qa-skill-roll data-qa-action-cost="${esc(skillActionCostType)}" data-focus-cost-dependent="${isDependentFocusCost}" data-qa-universal-roll="${esc(skillName)}" data-stat-name="${esc(skillStatName)}" data-stat-val="${skillStatVal}" data-touch-bonus="${skillTouchBonus}" data-cs-level="${csLevel}" data-target-tier="red" title="Roll ${esc(skillName)} [Target: Red] (${rankLabel})">Red</div>
       </div>
       <!-- Row 2: 5 columns for translated outcome values -->
       <div class="qa-grid-5">
@@ -4396,6 +4488,11 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
 
   const spell = (rawSpells.length > 0 && rawSpells[selectedSpellIdx]) ? rawSpells[selectedSpellIdx] : [];
   const spellName = getTableCell(spell, tables.Spell, 0) || (rawSpells.length > 0 ? `Spell ${selectedSpellIdx + 1}` : 'Spell');
+  const spellActionType = String(getTableCell(spell, tables.Spell, 2) || '').trim();
+  const spellActionCostType = parseActionCostType(spellActionType, {
+    kind: 'spell',
+    name: spellName
+  }) || '';
   const spellManaCost = getTableCell(spell, tables.Spell, 3);
   const spellManaCostLabel = spellManaCost === undefined || spellManaCost === null || String(spellManaCost).trim() === ''
     ? '—'
@@ -4433,10 +4530,10 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
       </div>
       <!-- Row 1: 4 columns for Karma target tiers -->
       <div class="qa-grid-4">
-        <div class="qa-cell bg-gray rollable-qa-btn" data-qa-universal-roll="${esc(spellName)}" data-stat-name="${esc(spellStatName)}" data-stat-val="${spellStatVal}" data-target-tier="standard" title="Roll Standard ${esc(spellName)} (${spellRankLabel})">No Karma</div>
-        <div class="qa-cell bg-green rollable-qa-btn" data-qa-universal-roll="${esc(spellName)}" data-stat-name="${esc(spellStatName)}" data-stat-val="${spellStatVal}" data-target-tier="green" title="Roll ${esc(spellName)} [Target: Green] (${spellRankLabel})">Green</div>
-        <div class="qa-cell bg-yellow rollable-qa-btn" data-qa-universal-roll="${esc(spellName)}" data-stat-name="${esc(spellStatName)}" data-stat-val="${spellStatVal}" data-target-tier="yellow" title="Roll ${esc(spellName)} [Target: Yellow] (${spellRankLabel})">Yellow</div>
-        <div class="qa-cell bg-red rollable-qa-btn" data-qa-universal-roll="${esc(spellName)}" data-stat-name="${esc(spellStatName)}" data-stat-val="${spellStatVal}" data-target-tier="red" title="Roll ${esc(spellName)} [Target: Red] (${spellRankLabel})">Red</div>
+        <div class="qa-cell bg-gray rollable-qa-btn" data-qa-action-cost="${esc(spellActionCostType)}" data-qa-universal-roll="${esc(spellName)}" data-stat-name="${esc(spellStatName)}" data-stat-val="${spellStatVal}" data-target-tier="standard" title="Roll Standard ${esc(spellName)} (${spellRankLabel})">No Karma</div>
+        <div class="qa-cell bg-green rollable-qa-btn" data-qa-action-cost="${esc(spellActionCostType)}" data-qa-universal-roll="${esc(spellName)}" data-stat-name="${esc(spellStatName)}" data-stat-val="${spellStatVal}" data-target-tier="green" title="Roll ${esc(spellName)} [Target: Green] (${spellRankLabel})">Green</div>
+        <div class="qa-cell bg-yellow rollable-qa-btn" data-qa-action-cost="${esc(spellActionCostType)}" data-qa-universal-roll="${esc(spellName)}" data-stat-name="${esc(spellStatName)}" data-stat-val="${spellStatVal}" data-target-tier="yellow" title="Roll ${esc(spellName)} [Target: Yellow] (${spellRankLabel})">Yellow</div>
+        <div class="qa-cell bg-red rollable-qa-btn" data-qa-action-cost="${esc(spellActionCostType)}" data-qa-universal-roll="${esc(spellName)}" data-stat-name="${esc(spellStatName)}" data-stat-val="${spellStatVal}" data-target-tier="red" title="Roll ${esc(spellName)} [Target: Red] (${spellRankLabel})">Red</div>
       </div>
       <!-- Row 2: 5 columns for translated outcome values -->
       <div class="qa-grid-5">
@@ -6799,7 +6896,8 @@ async function initialise() {
             rollInfo.charName,
             data.playerName || rollInfo.playerName,
             isMyRoll,
-            rollInfo.characterId
+            rollInfo.characterId,
+            rollInfo.rollId
           );
         } else {
           const finalRoll = typeof finalRawDie === 'number' ? finalRawDie : (typeof totalVal === 'number' ? totalVal : 1);
@@ -6879,7 +6977,7 @@ async function initialise() {
             outcomeLabel: `Initiative: ${data.total}`,
             colorTone: 'green'
           });
-          recordInitiative(data.characterId, data.charName, data.playerName, null, data.label, data.bonus, data.d12, data.total);
+          recordInitiative(data.characterId, data.charName, data.playerName, null, data.label, data.bonus, data.d12, data.total, data.rollId || null);
         } else if (data.statName) {
           const shiftSuffix = (typeof data.columnShift === 'number' && data.columnShift !== 0) ? ` [CS: ${data.columnShift > 0 ? '+' + data.columnShift : data.columnShift}]` : '';
           const targetSuffix = data.targetTier && data.targetTier !== 'standard' ? ` [Target: ${data.targetTier.toUpperCase()}${data.karmaCost > 0 ? ', Karma: ' + data.karmaCost : ''}]` : '';
@@ -7040,6 +7138,10 @@ function bindEvents() {
         return;
       }
       if (name) {
+        const isWeaponAttack = btn.hasAttribute('data-qa-weapon-attack');
+        const actionCostType = isWeaponAttack
+          ? parseActionCostType('', { kind: 'weapon-attack', isOpportunityAttack: quickAccessOpportunityAttack })
+          : (btn.dataset.qaActionCost || null);
         const statIsDependent = btn.dataset.statName?.trim().toLowerCase() === 'depend';
         const focusCostIsDependent = btn.dataset.focusCostDependent === 'true';
         if (statIsDependent || focusCostIsDependent) {
@@ -7053,6 +7155,7 @@ function bindEvents() {
             statName: btn.dataset.statName,
             statValue: parseFloat(btn.dataset.statVal) || 0,
             focusCostIsDependent,
+            actionCostType,
             vsIntensity
           };
           render();
@@ -7063,11 +7166,16 @@ function bindEvents() {
             if (intensityInput) intensityInput.value = '';
           }
           let rollName = name;
-          if (btn.hasAttribute('data-qa-weapon-attack') && quickAccessOpportunityAttack) {
+          let needsRender = false;
+          if (isWeaponAttack && quickAccessOpportunityAttack) {
             rollName = `${name} (Attaque d'opportunité)`;
             quickAccessOpportunityAttack = false;
-            render();
+            needsRender = true;
           }
+          if (consumeCharacterAction(currentCharacter(), actionCostType)) {
+            needsRender = true;
+          }
+          if (needsRender) render();
           rollUniversalCheck(rollName, statVal, targetTier, csLevel, vsIntensity);
         }
       }
@@ -7131,6 +7239,9 @@ function bindEvents() {
         const expression = translateFormula(pendingRoll.expression, variables) || pendingRoll.expression;
         rollFormulaEffect(pendingRoll.name, pendingRoll.tierLabel, expression);
       } else {
+        if (consumeCharacterAction(character, pendingRoll.actionCostType)) {
+          render();
+        }
         const rollName = pendingRoll.statIsDependent ? `${pendingRoll.name} (${statName})` : pendingRoll.name;
         rollUniversalCheck(rollName, statValue + pendingRoll.touchBonus, pendingRoll.targetTier, pendingRoll.csLevel, pendingRoll.vsIntensity);
       }

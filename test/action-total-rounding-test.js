@@ -14,6 +14,11 @@ function loadFunction(name, nextFunction, dependencies = {}) {
   return new Function(...names, `${source.slice(start, end)}; return ${name};`)(...values);
 }
 
+const getCharacterStatSum = loadFunction('getCharacterStatSum', 'isDefensiveActionName');
+const isDefensiveActionName = loadFunction('isDefensiveActionName', 'parseActionCostType');
+const parseActionCostType = loadFunction('parseActionCostType', 'consumeCharacterAction', {
+  isDefensiveActionName
+});
 const computeActionTotalInfo = loadFunction('computeActionTotalInfo', 'resolveActionTotalRounding');
 const resolveActionTotalRounding = loadFunction('resolveActionTotalRounding', 'getResolvedActionTotalRoll');
 const getResolvedActionTotalRoll = loadFunction('getResolvedActionTotalRoll', 'displayAndAnnounceRollResult');
@@ -98,7 +103,7 @@ assert.equal(getResolvedActionTotalRoll(char, computeActionTotalInfo(234))?.reso
 assert.equal(getResolvedActionTotalRoll(char, computeActionTotalInfo(243)), null);
 assert.equal(getResolvedActionTotalRoll(char, computeActionTotalInfo(216)), null);
 
-// Initiative roll resets saved actionTotalRoll back to raw Action Total
+// Initiative roll resets saved actionTotalRoll and sets FullRestante & FreeRestante to base Action Total
 let saveCalls = 0;
 const mockState = {
   characters: {
@@ -106,20 +111,75 @@ const mockState = {
       name: 'Hero',
       updatedAt: 0,
       data: {
+        stats: {
+          Fighting: '26',
+          Strength: '26',
+          Agility: '26',
+          Endurance: '26',
+          Speed: '26',
+          Intelligence: '26',
+          Wisdom: '26',
+          Intuition: '26',
+          Psyche: '26',
+          FullRestante: '0',
+          FreeRestante: '1'
+        },
         actionTotalRoll: { rawTenths: 26, resolvedActions: 3, direction: 'Round Up', outcomeType: 'yellow' }
       }
     }
   },
   updatedAt: 0
 };
+const resetInitiativeRollIds = new Set();
 const resetActionTotalRollForCharacter = loadFunction('resetActionTotalRollForCharacter', 'recordInitiative', {
+  state: mockState,
+  queueSave: () => { saveCalls += 1; },
+  resetInitiativeRollIds,
+  computeActionTotalInfo,
+  getCharacterStatSum
+});
+const consumeCharacterAction = loadFunction('consumeCharacterAction', 'resetActionTotalRollForCharacter', {
   state: mockState,
   queueSave: () => { saveCalls += 1; }
 });
-assert.equal(resetActionTotalRollForCharacter('hero1', 'Hero'), true);
+
+assert.equal(resetActionTotalRollForCharacter('hero1', 'Hero', 'ini_1'), true);
 assert.equal(mockState.characters.hero1.data.actionTotalRoll, undefined);
+assert.equal(mockState.characters.hero1.data.stats.FullRestante, '2');
+assert.equal(mockState.characters.hero1.data.stats.FreeRestante, '2');
 assert.equal(saveCalls, 1);
 assert.equal(getResolvedActionTotalRoll(mockState.characters.hero1, computeActionTotalInfo(234)), null);
-assert.equal(resetActionTotalRollForCharacter('hero1', 'Hero'), false);
+// Same initiative rollId is deduplicated
+assert.equal(resetActionTotalRollForCharacter('hero1', 'Hero', 'ini_1'), false);
 
-console.log('✅ Action Total rounding tests passed.');
+// Action cost parsing
+assert.equal(parseActionCostType('', { kind: 'weapon-attack', isOpportunityAttack: false }), 'full');
+assert.equal(parseActionCostType('', { kind: 'weapon-attack', isOpportunityAttack: true }), 'free');
+assert.equal(parseActionCostType('Normal', { kind: 'skill', name: 'Strike' }), 'full');
+assert.equal(parseActionCostType('Free', { kind: 'skill', name: 'Counter Attack' }), 'free');
+assert.equal(parseActionCostType('', { kind: 'skill', name: 'Block', skillType: 'Defense' }), 'full');
+assert.equal(parseActionCostType('', { kind: 'skill', name: 'Dodge' }), 'full');
+assert.equal(parseActionCostType('', { kind: 'skill', name: 'Parry' }), 'full');
+assert.equal(parseActionCostType('', { kind: 'skill', name: 'Parade' }), 'full');
+assert.equal(parseActionCostType('', { kind: 'skill', name: 'Perception', skillType: 'Hors-Combat' }), null);
+assert.equal(parseActionCostType('Normal', { kind: 'spell', name: 'Counter Spell' }), 'full');
+assert.equal(parseActionCostType('Free', { kind: 'spell', name: 'Quick Ward' }), 'free');
+assert.equal(parseActionCostType('', { kind: 'spell', name: 'Ritual' }), null);
+
+// Action consumption decrements FullRestante / FreeRestante and floors at 0
+consumeCharacterAction(mockState.characters.hero1, 'full');
+assert.equal(mockState.characters.hero1.data.stats.FullRestante, '1');
+assert.equal(mockState.characters.hero1.data.stats.FreeRestante, '2');
+consumeCharacterAction(mockState.characters.hero1, 'free');
+assert.equal(mockState.characters.hero1.data.stats.FullRestante, '1');
+assert.equal(mockState.characters.hero1.data.stats.FreeRestante, '1');
+consumeCharacterAction(mockState.characters.hero1, 'full');
+consumeCharacterAction(mockState.characters.hero1, 'full');
+assert.equal(mockState.characters.hero1.data.stats.FullRestante, '0');
+
+// New round initiative roll resets actions back to base Action Total
+assert.equal(resetActionTotalRollForCharacter('hero1', 'Hero', 'ini_2'), true);
+assert.equal(mockState.characters.hero1.data.stats.FullRestante, '2');
+assert.equal(mockState.characters.hero1.data.stats.FreeRestante, '2');
+
+console.log('✅ Action Total rounding & remaining actions tests passed.');
