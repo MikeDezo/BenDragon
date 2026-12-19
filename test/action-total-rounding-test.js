@@ -15,10 +15,12 @@ function loadFunction(name, nextFunction, dependencies = {}) {
 }
 
 const getCharacterStatSum = loadFunction('getCharacterStatSum', 'isBlockSkillName');
-const isBlockSkillName = loadFunction('isBlockSkillName', 'isDefensiveActionName');
+const isBlockSkillName = loadFunction('isBlockSkillName', 'isCounterStrikeSkillName');
+const isCounterStrikeSkillName = loadFunction('isCounterStrikeSkillName', 'isDefensiveActionName');
 const isDefensiveActionName = loadFunction('isDefensiveActionName', 'parseActionCostType');
 const parseActionCostType = loadFunction('parseActionCostType', 'getRemainingActionInfo', {
   isBlockSkillName,
+  isCounterStrikeSkillName,
   isDefensiveActionName
 });
 const getRemainingActionInfo = loadFunction('getRemainingActionInfo', 'consumeCharacterAction');
@@ -144,9 +146,22 @@ const resetActionTotalRollForCharacter = loadFunction('resetActionTotalRollForCh
   getCharacterStatSum,
   getSelectedWeaponDamageInfo: mockGetSelectedWeaponDamageInfo
 });
-const consumeCharacterAction = loadFunction('consumeCharacterAction', 'grantWeaponComboIfEligible', {
+const consumeCharacterAction = loadFunction('consumeCharacterAction', 'refundCharacterAction', {
   state: mockState,
   queueSave: () => { saveCalls += 1; }
+});
+const refundCharacterAction = loadFunction('refundCharacterAction', 'expireTempCounterStrikeFreeAction', {
+  state: mockState,
+  queueSave: () => { saveCalls += 1; }
+});
+const expireTempCounterStrikeFreeAction = loadFunction('expireTempCounterStrikeFreeAction', 'applyCritical100ActionEffects', {
+  state: mockState,
+  queueSave: () => { saveCalls += 1; }
+});
+const applyCritical100ActionEffects = loadFunction('applyCritical100ActionEffects', 'grantWeaponComboIfEligible', {
+  state: mockState,
+  queueSave: () => { saveCalls += 1; },
+  refundCharacterAction
 });
 const grantWeaponComboIfEligible = loadFunction('grantWeaponComboIfEligible', 'resetActionTotalRollForCharacter', {
   state: mockState,
@@ -237,5 +252,54 @@ mockState.characters.hero1.data.stats.FullRestante = '0';
 mockState.characters.hero1.data.stats.FreeRestante = '0';
 assert.equal(getRemainingActionInfo(mockState.characters.hero1, 'full').available, false);
 assert.equal(getRemainingActionInfo(mockState.characters.hero1, 'free').available, false);
+
+// Critical 100 on Defense (Block/Dodge/Parry): refunds defensive action + grants temporary Free Action for Counter Strike
+const hero = mockState.characters.hero1;
+hero.data.stats.FullRestante = '1';
+hero.data.stats.FreeRestante = '0';
+hero.data.tempCounterStrikeFreeAction = false;
+const defCrit = applyCritical100ActionEffects(hero, { kind: 'skill', actionCostType: 'full', isDefense: true, isCounterStrike: false });
+assert.equal(defCrit.type, 'defense-crit-100');
+assert.equal(hero.data.stats.FullRestante, '2');
+assert.equal(hero.data.stats.FreeRestante, '1');
+assert.equal(hero.data.tempCounterStrikeFreeAction, true);
+
+// Counter Strike uses that temporary Free Action
+assert.equal(parseActionCostType('Normal', { kind: 'skill', name: 'Counter Strike', hasTempCounterStrikeFree: true }), 'free');
+hero.data.tempCounterStrikeFreeAction = false;
+consumeCharacterAction(hero, 'free');
+assert.equal(hero.data.stats.FreeRestante, '0');
+
+// Critical 100 on Counter Strike grants +1 Full Action
+const csCrit = applyCritical100ActionEffects(hero, { kind: 'skill', actionCostType: 'free', isDefense: false, isCounterStrike: true });
+assert.equal(csCrit.type, 'attack-crit-100');
+assert.equal(hero.data.stats.FullRestante, '3');
+
+// If another roll happens before Counter Strike, temporary Free Action is lost
+hero.data.stats.FreeRestante = '0';
+applyCritical100ActionEffects(hero, { kind: 'skill', actionCostType: 'free-block', isDefense: true, isCounterStrike: false });
+assert.equal(hero.data.stats.FreeBlock, '1');
+assert.equal(hero.data.stats.FreeRestante, '1');
+assert.equal(hero.data.tempCounterStrikeFreeAction, true);
+assert.equal(expireTempCounterStrikeFreeAction(hero), true);
+assert.equal(hero.data.stats.FreeRestante, '0');
+assert.equal(hero.data.tempCounterStrikeFreeAction, false);
+assert.equal(expireTempCounterStrikeFreeAction(hero), false);
+
+// Critical 100 on Weapon Attack grants +1 Full Action
+hero.data.stats.FullRestante = '1';
+const atkCrit = applyCritical100ActionEffects(hero, { kind: 'weapon-attack', actionCostType: 'full', isDefense: false, isCounterStrike: false });
+assert.equal(atkCrit.type, 'attack-crit-100');
+assert.equal(hero.data.stats.FullRestante, '2');
+
+// Critical 100 on Spell refunds the action used (Full or Free)
+hero.data.stats.FullRestante = '1';
+hero.data.stats.FreeRestante = '1';
+const spellFullCrit = applyCritical100ActionEffects(hero, { kind: 'spell', actionCostType: 'full', isDefense: false, isCounterStrike: false });
+assert.equal(spellFullCrit.type, 'spell-crit-100');
+assert.equal(hero.data.stats.FullRestante, '2');
+const spellFreeCrit = applyCritical100ActionEffects(hero, { kind: 'spell', actionCostType: 'free', isDefense: false, isCounterStrike: false });
+assert.equal(spellFreeCrit.type, 'spell-crit-100');
+assert.equal(hero.data.stats.FreeRestante, '2');
 
 console.log('✅ Action Total rounding & remaining actions tests passed.');

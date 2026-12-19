@@ -3050,6 +3050,11 @@ function isBlockSkillName(name) {
   return /\b(block|blocage)\b/.test(normalizedName);
 }
 
+function isCounterStrikeSkillName(name) {
+  const normalizedName = String(name || '').trim().toLowerCase();
+  return /\b(counter[\s-]*strike|counter[\s-]*attack|contre[\s-]*attaque)\b/.test(normalizedName);
+}
+
 function isDefensiveActionName(name, skillType = '') {
   const normalizedType = String(skillType || '').trim().toLowerCase();
   if (normalizedType === 'defense' || normalizedType === 'défense') return true;
@@ -3057,13 +3062,16 @@ function isDefensiveActionName(name, skillType = '') {
   return /\b(block|blocage|dodge|esquive|parry|pary|parade)\b/.test(normalizedName);
 }
 
-function parseActionCostType(actionType, { kind = '', name = '', skillType = '', isOpportunityAttack = false, isFreeBlock = false, isCombo = false } = {}) {
+function parseActionCostType(actionType, { kind = '', name = '', skillType = '', isOpportunityAttack = false, isFreeBlock = false, isCombo = false, hasTempCounterStrikeFree = false } = {}) {
   if (kind === 'weapon-attack') {
     if (isCombo) return 'combo';
     return isOpportunityAttack ? 'free' : 'full';
   }
   if (kind === 'skill' && isFreeBlock && isBlockSkillName(name)) {
     return 'free-block';
+  }
+  if (kind === 'skill' && hasTempCounterStrikeFree && isCounterStrikeSkillName(name)) {
+    return 'free';
   }
   const normalized = String(actionType || '').trim().toLowerCase();
   if (normalized) {
@@ -3119,6 +3127,91 @@ function consumeCharacterAction(character, costType) {
   return { field, previous: safeCurrent, next };
 }
 
+function refundCharacterAction(character, costType) {
+  const fieldByCost = {
+    full: 'FullRestante',
+    free: 'FreeRestante',
+    'free-block': 'FreeBlock',
+    combo: 'Combo'
+  };
+  const field = fieldByCost[costType];
+  if (!character || !field) return null;
+  character.data ??= {};
+  character.data.stats ??= {};
+  const current = parseInt(character.data.stats[field], 10);
+  const safeCurrent = Number.isFinite(current) ? current : 0;
+  const next = safeCurrent + 1;
+  character.data.stats[field] = String(next);
+  character.updatedAt = Date.now();
+  state.updatedAt = Date.now();
+  queueSave(300);
+  return { field, previous: safeCurrent, next };
+}
+
+function expireTempCounterStrikeFreeAction(character) {
+  if (!character?.data?.tempCounterStrikeFreeAction) return false;
+  character.data.tempCounterStrikeFreeAction = false;
+  character.data.stats ??= {};
+  const current = parseInt(character.data.stats.FreeRestante, 10);
+  const safeCurrent = Number.isFinite(current) ? current : 0;
+  character.data.stats.FreeRestante = String(Math.max(0, safeCurrent - 1));
+  character.updatedAt = Date.now();
+  state.updatedAt = Date.now();
+  queueSave(300);
+  return true;
+}
+
+function applyCritical100ActionEffects(character, actionMeta) {
+  if (!character || !actionMeta) return null;
+  character.data ??= {};
+  character.data.stats ??= {};
+
+  if (actionMeta.kind === 'skill' && actionMeta.isDefense) {
+    const refunded = actionMeta.actionCostType ? refundCharacterAction(character, actionMeta.actionCostType) : null;
+    let grantedTempFree = false;
+    if (!character.data.tempCounterStrikeFreeAction) {
+      const currentFree = parseInt(character.data.stats.FreeRestante, 10);
+      const safeFree = Number.isFinite(currentFree) ? currentFree : 0;
+      character.data.stats.FreeRestante = String(safeFree + 1);
+      character.data.tempCounterStrikeFreeAction = true;
+      grantedTempFree = true;
+    }
+    character.updatedAt = Date.now();
+    state.updatedAt = Date.now();
+    queueSave(300);
+    const parts = [];
+    if (refunded) parts.push('Action défensive remboursée');
+    if (grantedTempFree) parts.push('+1 Free (Counter Strike)');
+    return {
+      type: 'defense-crit-100',
+      refunded,
+      grantedTempFree,
+      summary: parts.join(' & ') || '+1 Free (Counter Strike)'
+    };
+  }
+
+  if (actionMeta.kind === 'weapon-attack' || (actionMeta.kind === 'skill' && actionMeta.isCounterStrike)) {
+    const grantedFull = refundCharacterAction(character, 'full');
+    return {
+      type: 'attack-crit-100',
+      grantedFull,
+      summary: '+1 Full Action'
+    };
+  }
+
+  if (actionMeta.kind === 'spell') {
+    if (!actionMeta.actionCostType) return null;
+    const refunded = refundCharacterAction(character, actionMeta.actionCostType);
+    return {
+      type: 'spell-crit-100',
+      refunded,
+      summary: 'Action remboursée'
+    };
+  }
+
+  return null;
+}
+
 function grantWeaponComboIfEligible(character) {
   if (!character) return false;
   character.data ??= {};
@@ -3166,12 +3259,14 @@ function resetActionTotalRollForCharacter(characterId, charName = null, rollId =
   const freeBlockChanged = String(targetChar.data.stats.FreeBlock ?? '') !== initialFreeBlockStr;
   const comboChanged = String(targetChar.data.stats.Combo ?? '') !== initialComboStr;
   const comboFlagChanged = Boolean(targetChar.data.comboGrantedThisRound);
+  const tempCounterFlagChanged = Boolean(targetChar.data.tempCounterStrikeFreeAction);
   targetChar.data.stats.FullRestante = baseActionsStr;
   targetChar.data.stats.FreeRestante = baseActionsStr;
   targetChar.data.stats.FreeBlock = initialFreeBlockStr;
   targetChar.data.stats.Combo = initialComboStr;
   targetChar.data.comboGrantedThisRound = false;
-  if (hadActionTotalRoll || fullChanged || freeChanged || freeBlockChanged || comboChanged || comboFlagChanged) {
+  targetChar.data.tempCounterStrikeFreeAction = false;
+  if (hadActionTotalRoll || fullChanged || freeChanged || freeBlockChanged || comboChanged || comboFlagChanged || tempCounterFlagChanged) {
     targetChar.updatedAt = Date.now();
     state.updatedAt = Date.now();
     queueSave(300);
@@ -3303,7 +3398,7 @@ function getResolvedActionTotalRoll(character, actionTotalInfo) {
   };
 }
 
-function displayAndAnnounceRollResult(statName, statValue, rolledTotal, charName, playerName, broadcast = true, rollId = null, targetTier = 'standard', columnShift = 0, vsIntensity = null, rollMode = null, originalRoll = null, actionTotalRoll = null, characterId = null) {
+function displayAndAnnounceRollResult(statName, statValue, rolledTotal, charName, playerName, broadcast = true, rollId = null, targetTier = 'standard', columnShift = 0, vsIntensity = null, rollMode = null, originalRoll = null, actionTotalRoll = null, characterId = null, actionMeta = null) {
   const cShift = parseInt(columnShift) || 0;
   const intensity = Number.isInteger(vsIntensity) ? vsIntensity : null;
   const rollAdjustment = intensity === null ? 0 : (parseFloat(statValue) || 0) - intensity;
@@ -3362,6 +3457,17 @@ function displayAndAnnounceRollResult(statName, statValue, rolledTotal, charName
       targetChar.updatedAt = Date.now();
       state.updatedAt = Date.now();
       queueSave(300);
+    }
+  }
+
+  let crit100ActionBonus = null;
+  if (actionMeta && rolledTotal === 100) {
+    const targetChar = (characterId && state.characters[characterId]) || (broadcast ? currentCharacter() : null);
+    if (targetChar && (broadcast || !OBR.isAvailable)) {
+      crit100ActionBonus = applyCritical100ActionEffects(targetChar, actionMeta);
+      if (crit100ActionBonus?.summary) {
+        finalOutcomeLabel = `${finalOutcomeLabel} ➔ ${crit100ActionBonus.summary}`;
+      }
     }
   }
 
@@ -3424,7 +3530,9 @@ function displayAndAnnounceRollResult(statName, statValue, rolledTotal, charName
     const csNote = cShift !== 0 ? ` [CS: ${cShift > 0 ? '+' + cShift : cShift}]` : '';
     const outcomeNotificationText = actionTotalRounding
       ? `${resolution.outcomeLabel.toUpperCase()} ➔ ${actionTotalRounding.direction.toUpperCase()} (${actionTotalRounding.resolvedActions})`
-      : resolution.outcomeLabel.toUpperCase();
+      : crit100ActionBonus?.summary
+        ? `${resolution.outcomeLabel.toUpperCase()} ➔ ${crit100ActionBonus.summary.toUpperCase()}`
+        : resolution.outcomeLabel.toUpperCase();
     OBR.notification.show(
       `🎲 ${activeRollResult.charName} (${playerName || 'Player'}) rolled ${statName}${csNote} [${activeRollResult.statValue} ➔ ${resolution.rankName}]: D100 = ${resolution.roll} ➔ ${outcomeNotificationText}${karmaNote}`,
       isSuccess ? 'DEFAULT' : 'WARNING'
@@ -3511,7 +3619,7 @@ function displayAndAnnounceDamageResult(weaponName, modLabel, diceStrOrCount, si
   render();
 }
 
-async function rollUniversalCheck(name, statValue, targetTier = 'standard', columnShift = 0, vsIntensity = null) {
+async function rollUniversalCheck(name, statValue, targetTier = 'standard', columnShift = 0, vsIntensity = null, actionMeta = null) {
   const character = currentCharacter();
   const charId = activeCharacterId || Object.entries(state.characters).find(([_, c]) => c === character)?.[0] || null;
   const numVal = parseFloat(statValue) || 0;
@@ -3542,6 +3650,7 @@ async function rollUniversalCheck(name, statValue, targetTier = 'standard', colu
     targetTier,
     columnShift: cShift,
     vsIntensity: validIntensity,
+    actionMeta,
     charName,
     characterId: charId,
     playerName,
@@ -3583,12 +3692,15 @@ async function rollUniversalCheck(name, statValue, targetTier = 'standard', colu
     }
   } else {
     const roll = Math.floor(Math.random() * 100) + 1;
-    displayAndAnnounceRollResult(name, numVal, roll, charName, playerName, false, rollId, targetTier, cShift, validIntensity);
+    displayAndAnnounceRollResult(name, numVal, roll, charName, playerName, false, rollId, targetTier, cShift, validIntensity, null, null, null, charId, actionMeta);
   }
 }
 
 async function rollWeaponDamage(weaponName, diceString, baseBonus, modLabel = '', modBonus = 0, multiplier = 1, formulaDiceGroups = null) {
   const character = currentCharacter();
+  if (expireTempCounterStrikeFreeAction(character)) {
+    render();
+  }
   const charId = activeCharacterId || Object.entries(state.characters).find(([_, c]) => c === character)?.[0] || null;
   const charName = character?.name || 'Character';
 
@@ -3942,6 +4054,9 @@ function formatFormulaRollGroups(groups) {
 
 async function rollFormulaEffect(actionName, tierLabel, expression) {
   const character = currentCharacter();
+  if (expireTempCounterStrikeFreeAction(character)) {
+    render();
+  }
   const charId = activeCharacterId || Object.entries(state.characters).find(([_, c]) => c === character)?.[0] || null;
   const charName = character?.name || 'Character';
 
@@ -4295,6 +4410,9 @@ function openActionTotalRollModal() {
 async function rollActionTotalFighting(targetTier = 'standard') {
   const character = currentCharacter();
   if (!character) return;
+  if (expireTempCounterStrikeFreeAction(character)) {
+    render();
+  }
   const charId = activeCharacterId || Object.entries(state.characters).find(([_, c]) => c === character)?.[0] || null;
   const st = character.data?.stats || {};
   const fighting = parseFloat(st.Fighting ?? st['Combat Capacity'] ?? '6') || 0;
@@ -4403,6 +4521,9 @@ async function rollActionTotalFighting(targetTier = 'standard') {
 
 async function rollDicePlus(statName) {
   const character = currentCharacter();
+  if (expireTempCounterStrikeFreeAction(character)) {
+    render();
+  }
   const charId = activeCharacterId || Object.entries(state.characters).find(([_, c]) => c === character)?.[0] || null;
   const st = character?.data?.stats || {};
   const rawVal = st[statName] ?? (statName === 'Luck' ? '0' : '6');
@@ -4701,10 +4822,10 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
       </div>
       <!-- Row 1: 4 columns for Karma target tiers -->
       <div class="qa-grid-4">
-        <div class="qa-cell bg-gray rollable-qa-btn" data-qa-action-cost="${esc(spellActionCostType)}" data-qa-universal-roll="${esc(spellName)}" data-stat-name="${esc(spellStatName)}" data-stat-val="${spellStatVal}" data-target-tier="standard" title="Roll Standard ${esc(spellName)} (${spellRankLabel})">No Karma</div>
-        <div class="qa-cell bg-green rollable-qa-btn" data-qa-action-cost="${esc(spellActionCostType)}" data-qa-universal-roll="${esc(spellName)}" data-stat-name="${esc(spellStatName)}" data-stat-val="${spellStatVal}" data-target-tier="green" title="Roll ${esc(spellName)} [Target: Green] (${spellRankLabel})">Green</div>
-        <div class="qa-cell bg-yellow rollable-qa-btn" data-qa-action-cost="${esc(spellActionCostType)}" data-qa-universal-roll="${esc(spellName)}" data-stat-name="${esc(spellStatName)}" data-stat-val="${spellStatVal}" data-target-tier="yellow" title="Roll ${esc(spellName)} [Target: Yellow] (${spellRankLabel})">Yellow</div>
-        <div class="qa-cell bg-red rollable-qa-btn" data-qa-action-cost="${esc(spellActionCostType)}" data-qa-universal-roll="${esc(spellName)}" data-stat-name="${esc(spellStatName)}" data-stat-val="${spellStatVal}" data-target-tier="red" title="Roll ${esc(spellName)} [Target: Red] (${spellRankLabel})">Red</div>
+        <div class="qa-cell bg-gray rollable-qa-btn" data-qa-spell-roll data-qa-action-cost="${esc(spellActionCostType)}" data-qa-universal-roll="${esc(spellName)}" data-stat-name="${esc(spellStatName)}" data-stat-val="${spellStatVal}" data-target-tier="standard" title="Roll Standard ${esc(spellName)} (${spellRankLabel})">No Karma</div>
+        <div class="qa-cell bg-green rollable-qa-btn" data-qa-spell-roll data-qa-action-cost="${esc(spellActionCostType)}" data-qa-universal-roll="${esc(spellName)}" data-stat-name="${esc(spellStatName)}" data-stat-val="${spellStatVal}" data-target-tier="green" title="Roll ${esc(spellName)} [Target: Green] (${spellRankLabel})">Green</div>
+        <div class="qa-cell bg-yellow rollable-qa-btn" data-qa-spell-roll data-qa-action-cost="${esc(spellActionCostType)}" data-qa-universal-roll="${esc(spellName)}" data-stat-name="${esc(spellStatName)}" data-stat-val="${spellStatVal}" data-target-tier="yellow" title="Roll ${esc(spellName)} [Target: Yellow] (${spellRankLabel})">Yellow</div>
+        <div class="qa-cell bg-red rollable-qa-btn" data-qa-spell-roll data-qa-action-cost="${esc(spellActionCostType)}" data-qa-universal-roll="${esc(spellName)}" data-stat-name="${esc(spellStatName)}" data-stat-val="${spellStatVal}" data-target-tier="red" title="Roll ${esc(spellName)} [Target: Red] (${spellRankLabel})">Red</div>
       </div>
       <!-- Row 2: 5 columns for translated outcome values -->
       <div class="qa-grid-5">
@@ -5048,7 +5169,7 @@ function statsPage(character) {
               <span class="action-label-text">Free Restante</span>
               <button type="button" class="action-use-btn" data-use-action="free" title="Utiliser 1 action Free"${!canEditCurrent() ? ' disabled' : ''}>USE</button>
             </div>
-            <div class="excel-cell bg-light input-cell">${editable('stats.FreeRestante', freeRestante, 'stat-input-cell', '0')}</div>
+            <div class="excel-cell bg-light input-cell${character.data?.tempCounterStrikeFreeAction ? ' temp-counter-strike-active' : ''}"${character.data?.tempCounterStrikeFreeAction ? ' title="Inclut +1 Free Action temporaire pour Counter Strike (perdue si un autre jet est fait avant)"' : ''}>${editable('stats.FreeRestante', freeRestante, 'stat-input-cell', '0')}</div>
             <div class="excel-cell bg-peach text-bold label-cell">Combo</div>
             <div class="excel-cell bg-light input-cell actions-row-end">${editable('stats.Combo', combo, 'stat-input-cell', '0')}</div>
           </div>
@@ -7101,7 +7222,8 @@ async function initialise() {
             appliedQuickAccessD100Mode,
             appliedQuickAccessD100Mode ? rawDie : null,
             rollInfo.actionTotalRoll || null,
-            rollInfo.characterId || null
+            rollInfo.characterId || null,
+            rollInfo.actionMeta || null
           );
         }
       } else {
@@ -7357,6 +7479,16 @@ function bindEvents() {
       if (name) {
         const isWeaponAttack = btn.hasAttribute('data-qa-weapon-attack');
         const isSkillRoll = btn.hasAttribute('data-qa-skill-roll');
+        const isSpellRoll = btn.hasAttribute('data-qa-spell-roll');
+        const skillType = btn.dataset.qaSkillType || '';
+        const isCounterStrike = isSkillRoll && isCounterStrikeSkillName(name);
+        const isDefenseSkill = isSkillRoll && isDefensiveActionName(name, skillType);
+        const character = currentCharacter();
+        let tempCounterExpired = false;
+        if (!isCounterStrike) {
+          tempCounterExpired = expireTempCounterStrikeFreeAction(character);
+        }
+        const hasTempCounterStrikeFree = Boolean(isCounterStrike && character?.data?.tempCounterStrikeFreeAction);
         const useFreeBlock = isSkillRoll && quickAccessFreeBlock && isBlockSkillName(name);
         const useCombo = isWeaponAttack && quickAccessCombo;
         const useOpportunity = isWeaponAttack && !useCombo && quickAccessOpportunityAttack;
@@ -7366,19 +7498,26 @@ function bindEvents() {
             ? parseActionCostType(btn.dataset.qaActionType || '', {
               kind: 'skill',
               name,
-              skillType: btn.dataset.qaSkillType || '',
-              isFreeBlock: useFreeBlock
+              skillType,
+              isFreeBlock: useFreeBlock,
+              hasTempCounterStrikeFree
             })
             : (btn.dataset.qaActionCost || null);
-        const character = currentCharacter();
         const actionCheck = getRemainingActionInfo(character, actionCostType);
         if (actionCheck.required && !actionCheck.available) {
+          if (tempCounterExpired) render();
           playWrongAnswerSound();
           if (OBR.isAvailable && OBR.notification?.show) {
             OBR.notification.show(`Aucune action ${actionCheck.label} restante (0).`, 'WARNING');
           }
           return;
         }
+        const actionMeta = {
+          kind: isWeaponAttack ? 'weapon-attack' : (isSpellRoll ? 'spell' : 'skill'),
+          actionCostType,
+          isDefense: isDefenseSkill,
+          isCounterStrike
+        };
         const statIsDependent = btn.dataset.statName?.trim().toLowerCase() === 'depend';
         const focusCostIsDependent = btn.dataset.focusCostDependent === 'true';
         if (statIsDependent || focusCostIsDependent) {
@@ -7393,7 +7532,9 @@ function bindEvents() {
             statValue: parseFloat(btn.dataset.statVal) || 0,
             focusCostIsDependent,
             actionCostType,
+            actionMeta,
             useFreeBlock,
+            consumesTempCounterStrikeFree: hasTempCounterStrikeFree,
             vsIntensity
           };
           render();
@@ -7404,7 +7545,7 @@ function bindEvents() {
             if (intensityInput) intensityInput.value = '';
           }
           let rollName = name;
-          let needsRender = false;
+          let needsRender = tempCounterExpired;
           if (useCombo) {
             rollName = `${name} (Combo)`;
             quickAccessCombo = false;
@@ -7418,6 +7559,10 @@ function bindEvents() {
             quickAccessFreeBlock = false;
             needsRender = true;
           }
+          if (hasTempCounterStrikeFree && character?.data?.tempCounterStrikeFreeAction) {
+            character.data.tempCounterStrikeFreeAction = false;
+            needsRender = true;
+          }
           if (consumeCharacterAction(character, actionCostType)) {
             needsRender = true;
           }
@@ -7425,7 +7570,7 @@ function bindEvents() {
             needsRender = true;
           }
           if (needsRender) render();
-          rollUniversalCheck(rollName, statVal, targetTier, csLevel, vsIntensity);
+          rollUniversalCheck(rollName, statVal, targetTier, csLevel, vsIntensity, actionMeta);
         }
       }
     });
@@ -7512,6 +7657,10 @@ function bindEvents() {
           return;
         }
         let needsRender = false;
+        if (pendingRoll.consumesTempCounterStrikeFree && character?.data?.tempCounterStrikeFreeAction) {
+          character.data.tempCounterStrikeFreeAction = false;
+          needsRender = true;
+        }
         if (pendingRoll.useFreeBlock && quickAccessFreeBlock) {
           quickAccessFreeBlock = false;
           needsRender = true;
@@ -7522,7 +7671,7 @@ function bindEvents() {
         if (needsRender) render();
         const baseRollName = pendingRoll.statIsDependent ? `${pendingRoll.name} (${statName})` : pendingRoll.name;
         const rollName = pendingRoll.useFreeBlock ? `${baseRollName} (Free block)` : baseRollName;
-        rollUniversalCheck(rollName, statValue + pendingRoll.touchBonus, pendingRoll.targetTier, pendingRoll.csLevel, pendingRoll.vsIntensity);
+        rollUniversalCheck(rollName, statValue + pendingRoll.touchBonus, pendingRoll.targetTier, pendingRoll.csLevel, pendingRoll.vsIntensity, pendingRoll.actionMeta || null);
       }
     };
     app.querySelector('#dependent-skill-roll-submit')?.addEventListener('click', submitRoll);
@@ -8992,6 +9141,9 @@ function bindEvents() {
       const themeTitle = theme.title?.trim() || `Power Theme ${themeIdx + 1}`;
       const fullName = `${themeTitle} — ${powerName}`;
 
+      if (expireTempCounterStrikeFreeAction(character)) {
+        render();
+      }
       rollUniversalCheck(fullName, rankVal, 'standard', 0);
     });
   });
