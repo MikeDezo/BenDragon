@@ -14,9 +14,11 @@ function loadFunction(name, nextFunction, dependencies = {}) {
   return new Function(...names, `${source.slice(start, end)}; return ${name};`)(...values);
 }
 
-const getCharacterStatSum = loadFunction('getCharacterStatSum', 'isDefensiveActionName');
+const getCharacterStatSum = loadFunction('getCharacterStatSum', 'isBlockSkillName');
+const isBlockSkillName = loadFunction('isBlockSkillName', 'isDefensiveActionName');
 const isDefensiveActionName = loadFunction('isDefensiveActionName', 'parseActionCostType');
 const parseActionCostType = loadFunction('parseActionCostType', 'consumeCharacterAction', {
+  isBlockSkillName,
   isDefensiveActionName
 });
 const computeActionTotalInfo = loadFunction('computeActionTotalInfo', 'resolveActionTotalRounding');
@@ -131,22 +133,33 @@ const mockState = {
   updatedAt: 0
 };
 const resetInitiativeRollIds = new Set();
+let mockWeaponFlags = { freeBlock: true, combo: true };
+const mockGetSelectedWeaponDamageInfo = () => ({ ...mockWeaponFlags });
 const resetActionTotalRollForCharacter = loadFunction('resetActionTotalRollForCharacter', 'recordInitiative', {
   state: mockState,
   queueSave: () => { saveCalls += 1; },
   resetInitiativeRollIds,
   computeActionTotalInfo,
-  getCharacterStatSum
+  getCharacterStatSum,
+  getSelectedWeaponDamageInfo: mockGetSelectedWeaponDamageInfo
 });
-const consumeCharacterAction = loadFunction('consumeCharacterAction', 'resetActionTotalRollForCharacter', {
+const consumeCharacterAction = loadFunction('consumeCharacterAction', 'grantWeaponComboIfEligible', {
   state: mockState,
   queueSave: () => { saveCalls += 1; }
+});
+const grantWeaponComboIfEligible = loadFunction('grantWeaponComboIfEligible', 'resetActionTotalRollForCharacter', {
+  state: mockState,
+  queueSave: () => { saveCalls += 1; },
+  getSelectedWeaponDamageInfo: mockGetSelectedWeaponDamageInfo
 });
 
 assert.equal(resetActionTotalRollForCharacter('hero1', 'Hero', 'ini_1'), true);
 assert.equal(mockState.characters.hero1.data.actionTotalRoll, undefined);
 assert.equal(mockState.characters.hero1.data.stats.FullRestante, '2');
 assert.equal(mockState.characters.hero1.data.stats.FreeRestante, '2');
+assert.equal(mockState.characters.hero1.data.stats.FreeBlock, '1');
+assert.equal(mockState.characters.hero1.data.stats.Combo, '0');
+assert.equal(mockState.characters.hero1.data.comboGrantedThisRound, false);
 assert.equal(saveCalls, 1);
 assert.equal(getResolvedActionTotalRoll(mockState.characters.hero1, computeActionTotalInfo(234)), null);
 // Same initiative rollId is deduplicated
@@ -155,9 +168,13 @@ assert.equal(resetActionTotalRollForCharacter('hero1', 'Hero', 'ini_1'), false);
 // Action cost parsing
 assert.equal(parseActionCostType('', { kind: 'weapon-attack', isOpportunityAttack: false }), 'full');
 assert.equal(parseActionCostType('', { kind: 'weapon-attack', isOpportunityAttack: true }), 'free');
+assert.equal(parseActionCostType('', { kind: 'weapon-attack', isCombo: true }), 'combo');
 assert.equal(parseActionCostType('Normal', { kind: 'skill', name: 'Strike' }), 'full');
 assert.equal(parseActionCostType('Free', { kind: 'skill', name: 'Counter Attack' }), 'free');
 assert.equal(parseActionCostType('', { kind: 'skill', name: 'Block', skillType: 'Defense' }), 'full');
+assert.equal(parseActionCostType('Normal', { kind: 'skill', name: 'Block', skillType: 'Defense', isFreeBlock: true }), 'free-block');
+assert.equal(parseActionCostType('', { kind: 'skill', name: 'Blocage', skillType: 'Defense', isFreeBlock: true }), 'free-block');
+assert.equal(parseActionCostType('Normal', { kind: 'skill', name: 'Dodge', skillType: 'Defense', isFreeBlock: true }), 'full');
 assert.equal(parseActionCostType('', { kind: 'skill', name: 'Dodge' }), 'full');
 assert.equal(parseActionCostType('', { kind: 'skill', name: 'Parry' }), 'full');
 assert.equal(parseActionCostType('', { kind: 'skill', name: 'Parade' }), 'full');
@@ -165,6 +182,22 @@ assert.equal(parseActionCostType('', { kind: 'skill', name: 'Perception', skillT
 assert.equal(parseActionCostType('Normal', { kind: 'spell', name: 'Counter Spell' }), 'full');
 assert.equal(parseActionCostType('Free', { kind: 'spell', name: 'Quick Ward' }), 'free');
 assert.equal(parseActionCostType('', { kind: 'spell', name: 'Ritual' }), null);
+
+// Free Block consumption uses FreeBlock instead of FullRestante
+consumeCharacterAction(mockState.characters.hero1, 'free-block');
+assert.equal(mockState.characters.hero1.data.stats.FreeBlock, '0');
+assert.equal(mockState.characters.hero1.data.stats.FullRestante, '2');
+
+// First attack with a Combo weapon grants 1 Combo once per round
+assert.equal(grantWeaponComboIfEligible(mockState.characters.hero1), true);
+assert.equal(mockState.characters.hero1.data.stats.Combo, '1');
+assert.equal(grantWeaponComboIfEligible(mockState.characters.hero1), false);
+assert.equal(mockState.characters.hero1.data.stats.Combo, '1');
+
+// Combo attack consumes Combo instead of FullRestante
+consumeCharacterAction(mockState.characters.hero1, 'combo');
+assert.equal(mockState.characters.hero1.data.stats.Combo, '0');
+assert.equal(mockState.characters.hero1.data.stats.FullRestante, '2');
 
 // Action consumption decrements FullRestante / FreeRestante and floors at 0
 consumeCharacterAction(mockState.characters.hero1, 'full');
@@ -177,9 +210,19 @@ consumeCharacterAction(mockState.characters.hero1, 'full');
 consumeCharacterAction(mockState.characters.hero1, 'full');
 assert.equal(mockState.characters.hero1.data.stats.FullRestante, '0');
 
-// New round initiative roll resets actions back to base Action Total
+// New round initiative roll resets actions back to base Action Total, restores FreeBlock=1, resets Combo=0
 assert.equal(resetActionTotalRollForCharacter('hero1', 'Hero', 'ini_2'), true);
 assert.equal(mockState.characters.hero1.data.stats.FullRestante, '2');
 assert.equal(mockState.characters.hero1.data.stats.FreeRestante, '2');
+assert.equal(mockState.characters.hero1.data.stats.FreeBlock, '1');
+assert.equal(mockState.characters.hero1.data.stats.Combo, '0');
+assert.equal(mockState.characters.hero1.data.comboGrantedThisRound, false);
+
+// Weapon without Free Block or Combo resets FreeBlock=0 and does not grant Combo
+mockWeaponFlags = { freeBlock: false, combo: false };
+assert.equal(resetActionTotalRollForCharacter('hero1', 'Hero', 'ini_3'), true);
+assert.equal(mockState.characters.hero1.data.stats.FreeBlock, '0');
+assert.equal(grantWeaponComboIfEligible(mockState.characters.hero1), false);
+assert.equal(mockState.characters.hero1.data.stats.Combo, '0');
 
 console.log('✅ Action Total rounding & remaining actions tests passed.');

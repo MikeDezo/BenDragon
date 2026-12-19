@@ -40,6 +40,8 @@ let pendingActionTotalRoll = null;
 let quickAccessVsIntensity = '';
 let quickAccessD100Mode = '';
 let quickAccessOpportunityAttack = false;
+let quickAccessFreeBlock = false;
+let quickAccessCombo = false;
 let quickAccessDependentFocusCost = null;
 let copiedTableRowText = null;
 let copiedTableRowTable = null;
@@ -965,6 +967,18 @@ function getSelectedWeaponDamageInfo(character, weaponSelector = null) {
     weapon[10] === true || weapon[10] === 'true' || weapon[10] === 'on' ||
     weapon['10'] === true || weapon['10'] === 'true' || weapon['10'] === 'on'
   );
+  const freeBlock = (
+    weapon['Free Block'] === true || weapon['Free Block'] === 'true' || weapon['Free Block'] === 'on' ||
+    weapon.freeBlock === true || weapon.freeBlock === 'true' || weapon.freeBlock === 'on' ||
+    weapon[16] === true || weapon[16] === 'true' || weapon[16] === 'on' ||
+    weapon['16'] === true || weapon['16'] === 'true' || weapon['16'] === 'on'
+  );
+  const combo = (
+    weapon.Combo === true || weapon.Combo === 'true' || weapon.Combo === 'on' ||
+    weapon.combo === true || weapon.combo === 'true' || weapon.combo === 'on' ||
+    weapon[17] === true || weapon[17] === 'true' || weapon[17] === 'on' ||
+    weapon['17'] === true || weapon['17'] === 'true' || weapon['17'] === 'on'
+  );
 
   // 6. Base and total Initiative bonuses (Intuition/10 + specIniBonus for 1st round, Speed/10 + specIniBonus for Next rounds)
   const base1stBonus = Math.floor(numIntuition / 10);
@@ -1028,6 +1042,8 @@ function getSelectedWeaponDamageInfo(character, weaponSelector = null) {
     totalNextBonus,
     damageBonusStatName,
     twoHanded,
+    freeBlock,
+    combo,
     diceStr,
     baseDiceCount: baseCount,
     dieSides,
@@ -2982,6 +2998,11 @@ function getCharacterStatSum(character) {
   return fighting + strength + agility + endurance + speed + intelligence + wisdom + intuition + psyche;
 }
 
+function isBlockSkillName(name) {
+  const normalizedName = String(name || '').trim().toLowerCase();
+  return /\b(block|blocage)\b/.test(normalizedName);
+}
+
 function isDefensiveActionName(name, skillType = '') {
   const normalizedType = String(skillType || '').trim().toLowerCase();
   if (normalizedType === 'defense' || normalizedType === 'défense') return true;
@@ -2989,9 +3010,13 @@ function isDefensiveActionName(name, skillType = '') {
   return /\b(block|blocage|dodge|esquive|parry|pary|parade)\b/.test(normalizedName);
 }
 
-function parseActionCostType(actionType, { kind = '', name = '', skillType = '', isOpportunityAttack = false } = {}) {
+function parseActionCostType(actionType, { kind = '', name = '', skillType = '', isOpportunityAttack = false, isFreeBlock = false, isCombo = false } = {}) {
   if (kind === 'weapon-attack') {
+    if (isCombo) return 'combo';
     return isOpportunityAttack ? 'free' : 'full';
+  }
+  if (kind === 'skill' && isFreeBlock && isBlockSkillName(name)) {
+    return 'free-block';
   }
   const normalized = String(actionType || '').trim().toLowerCase();
   if (normalized) {
@@ -3005,10 +3030,16 @@ function parseActionCostType(actionType, { kind = '', name = '', skillType = '',
 }
 
 function consumeCharacterAction(character, costType) {
-  if (!character || (costType !== 'full' && costType !== 'free')) return null;
+  const fieldByCost = {
+    full: 'FullRestante',
+    free: 'FreeRestante',
+    'free-block': 'FreeBlock',
+    combo: 'Combo'
+  };
+  const field = fieldByCost[costType];
+  if (!character || !field) return null;
   character.data ??= {};
   character.data.stats ??= {};
-  const field = costType === 'free' ? 'FreeRestante' : 'FullRestante';
   const current = parseInt(character.data.stats[field], 10);
   const safeCurrent = Number.isFinite(current) ? current : 0;
   const next = Math.max(0, safeCurrent - 1);
@@ -3017,6 +3048,23 @@ function consumeCharacterAction(character, costType) {
   state.updatedAt = Date.now();
   queueSave(300);
   return { field, previous: safeCurrent, next };
+}
+
+function grantWeaponComboIfEligible(character) {
+  if (!character) return false;
+  character.data ??= {};
+  if (character.data.comboGrantedThisRound) return false;
+  const weaponInfo = getSelectedWeaponDamageInfo(character);
+  if (!weaponInfo?.combo) return false;
+  character.data.stats ??= {};
+  const current = parseInt(character.data.stats.Combo, 10);
+  const safeCurrent = Number.isFinite(current) ? current : 0;
+  character.data.stats.Combo = String(safeCurrent + 1);
+  character.data.comboGrantedThisRound = true;
+  character.updatedAt = Date.now();
+  state.updatedAt = Date.now();
+  queueSave(300);
+  return true;
 }
 
 function resetActionTotalRollForCharacter(characterId, charName = null, rollId = null) {
@@ -3041,11 +3089,20 @@ function resetActionTotalRollForCharacter(characterId, charName = null, rollId =
   }
   const actionTotalInfo = computeActionTotalInfo(getCharacterStatSum(targetChar));
   const baseActionsStr = String(actionTotalInfo.baseActions);
+  const weaponInfo = getSelectedWeaponDamageInfo(targetChar);
+  const initialFreeBlockStr = weaponInfo?.freeBlock ? '1' : '0';
+  const initialComboStr = '0';
   const fullChanged = String(targetChar.data.stats.FullRestante ?? '') !== baseActionsStr;
   const freeChanged = String(targetChar.data.stats.FreeRestante ?? '') !== baseActionsStr;
+  const freeBlockChanged = String(targetChar.data.stats.FreeBlock ?? '') !== initialFreeBlockStr;
+  const comboChanged = String(targetChar.data.stats.Combo ?? '') !== initialComboStr;
+  const comboFlagChanged = Boolean(targetChar.data.comboGrantedThisRound);
   targetChar.data.stats.FullRestante = baseActionsStr;
   targetChar.data.stats.FreeRestante = baseActionsStr;
-  if (hadActionTotalRoll || fullChanged || freeChanged) {
+  targetChar.data.stats.FreeBlock = initialFreeBlockStr;
+  targetChar.data.stats.Combo = initialComboStr;
+  targetChar.data.comboGrantedThisRound = false;
+  if (hadActionTotalRoll || fullChanged || freeChanged || freeBlockChanged || comboChanged || comboFlagChanged) {
     targetChar.updatedAt = Date.now();
     state.updatedAt = Date.now();
     queueSave(300);
@@ -4507,10 +4564,10 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
       </div>
       <!-- Row 1: 4 columns for Karma target tiers -->
       <div class="qa-grid-4">
-        <div class="qa-cell bg-gray rollable-qa-btn" data-qa-skill-roll data-qa-action-cost="${esc(skillActionCostType)}" data-focus-cost-dependent="${isDependentFocusCost}" data-qa-universal-roll="${esc(skillName)}" data-stat-name="${esc(skillStatName)}" data-stat-val="${skillStatVal}" data-touch-bonus="${skillTouchBonus}" data-cs-level="${csLevel}" data-target-tier="standard" title="Roll Standard ${esc(skillName)} (${rankLabel})">No Karma</div>
-        <div class="qa-cell bg-green rollable-qa-btn" data-qa-skill-roll data-qa-action-cost="${esc(skillActionCostType)}" data-focus-cost-dependent="${isDependentFocusCost}" data-qa-universal-roll="${esc(skillName)}" data-stat-name="${esc(skillStatName)}" data-stat-val="${skillStatVal}" data-touch-bonus="${skillTouchBonus}" data-cs-level="${csLevel}" data-target-tier="green" title="Roll ${esc(skillName)} [Target: Green] (${rankLabel})">Green</div>
-        <div class="qa-cell bg-yellow rollable-qa-btn" data-qa-skill-roll data-qa-action-cost="${esc(skillActionCostType)}" data-focus-cost-dependent="${isDependentFocusCost}" data-qa-universal-roll="${esc(skillName)}" data-stat-name="${esc(skillStatName)}" data-stat-val="${skillStatVal}" data-touch-bonus="${skillTouchBonus}" data-cs-level="${csLevel}" data-target-tier="yellow" title="Roll ${esc(skillName)} [Target: Yellow] (${rankLabel})">Yellow</div>
-        <div class="qa-cell bg-red rollable-qa-btn" data-qa-skill-roll data-qa-action-cost="${esc(skillActionCostType)}" data-focus-cost-dependent="${isDependentFocusCost}" data-qa-universal-roll="${esc(skillName)}" data-stat-name="${esc(skillStatName)}" data-stat-val="${skillStatVal}" data-touch-bonus="${skillTouchBonus}" data-cs-level="${csLevel}" data-target-tier="red" title="Roll ${esc(skillName)} [Target: Red] (${rankLabel})">Red</div>
+        <div class="qa-cell bg-gray rollable-qa-btn" data-qa-skill-roll data-qa-skill-type="${esc(selectedSkillType)}" data-qa-action-type="${esc(skillActionType)}" data-qa-action-cost="${esc(skillActionCostType)}" data-focus-cost-dependent="${isDependentFocusCost}" data-qa-universal-roll="${esc(skillName)}" data-stat-name="${esc(skillStatName)}" data-stat-val="${skillStatVal}" data-touch-bonus="${skillTouchBonus}" data-cs-level="${csLevel}" data-target-tier="standard" title="Roll Standard ${esc(skillName)} (${rankLabel})">No Karma</div>
+        <div class="qa-cell bg-green rollable-qa-btn" data-qa-skill-roll data-qa-skill-type="${esc(selectedSkillType)}" data-qa-action-type="${esc(skillActionType)}" data-qa-action-cost="${esc(skillActionCostType)}" data-focus-cost-dependent="${isDependentFocusCost}" data-qa-universal-roll="${esc(skillName)}" data-stat-name="${esc(skillStatName)}" data-stat-val="${skillStatVal}" data-touch-bonus="${skillTouchBonus}" data-cs-level="${csLevel}" data-target-tier="green" title="Roll ${esc(skillName)} [Target: Green] (${rankLabel})">Green</div>
+        <div class="qa-cell bg-yellow rollable-qa-btn" data-qa-skill-roll data-qa-skill-type="${esc(selectedSkillType)}" data-qa-action-type="${esc(skillActionType)}" data-qa-action-cost="${esc(skillActionCostType)}" data-focus-cost-dependent="${isDependentFocusCost}" data-qa-universal-roll="${esc(skillName)}" data-stat-name="${esc(skillStatName)}" data-stat-val="${skillStatVal}" data-touch-bonus="${skillTouchBonus}" data-cs-level="${csLevel}" data-target-tier="yellow" title="Roll ${esc(skillName)} [Target: Yellow] (${rankLabel})">Yellow</div>
+        <div class="qa-cell bg-red rollable-qa-btn" data-qa-skill-roll data-qa-skill-type="${esc(selectedSkillType)}" data-qa-action-type="${esc(skillActionType)}" data-qa-action-cost="${esc(skillActionCostType)}" data-focus-cost-dependent="${isDependentFocusCost}" data-qa-universal-roll="${esc(skillName)}" data-stat-name="${esc(skillStatName)}" data-stat-val="${skillStatVal}" data-touch-bonus="${skillTouchBonus}" data-cs-level="${csLevel}" data-target-tier="red" title="Roll ${esc(skillName)} [Target: Red] (${rankLabel})">Red</div>
       </div>
       <!-- Row 2: 5 columns for translated outcome values -->
       <div class="qa-grid-5">
@@ -4603,6 +4660,12 @@ function quickAccessSectionHtml(character, numFighting, numStrength, numAgility,
         </label>
         <label class="qa-effect-option${quickAccessOpportunityAttack ? ' is-active' : ''}">
           <input type="checkbox" class="qa-opportunity-attack" ${quickAccessOpportunityAttack ? 'checked' : ''}> Attaque d'opportunité
+        </label>
+        <label class="qa-effect-option${quickAccessFreeBlock ? ' is-active' : ''}">
+          <input type="checkbox" class="qa-free-block" ${quickAccessFreeBlock ? 'checked' : ''}> Free block
+        </label>
+        <label class="qa-effect-option${quickAccessCombo ? ' is-active' : ''}">
+          <input type="checkbox" class="qa-combo" ${quickAccessCombo ? 'checked' : ''}> Combo
         </label>
       </div>
     </div>
@@ -7187,9 +7250,20 @@ function bindEvents() {
       }
       if (name) {
         const isWeaponAttack = btn.hasAttribute('data-qa-weapon-attack');
+        const isSkillRoll = btn.hasAttribute('data-qa-skill-roll');
+        const useFreeBlock = isSkillRoll && quickAccessFreeBlock && isBlockSkillName(name);
+        const useCombo = isWeaponAttack && quickAccessCombo;
+        const useOpportunity = isWeaponAttack && !useCombo && quickAccessOpportunityAttack;
         const actionCostType = isWeaponAttack
-          ? parseActionCostType('', { kind: 'weapon-attack', isOpportunityAttack: quickAccessOpportunityAttack })
-          : (btn.dataset.qaActionCost || null);
+          ? parseActionCostType('', { kind: 'weapon-attack', isOpportunityAttack: useOpportunity, isCombo: useCombo })
+          : isSkillRoll
+            ? parseActionCostType(btn.dataset.qaActionType || '', {
+              kind: 'skill',
+              name,
+              skillType: btn.dataset.qaSkillType || '',
+              isFreeBlock: useFreeBlock
+            })
+            : (btn.dataset.qaActionCost || null);
         const statIsDependent = btn.dataset.statName?.trim().toLowerCase() === 'depend';
         const focusCostIsDependent = btn.dataset.focusCostDependent === 'true';
         if (statIsDependent || focusCostIsDependent) {
@@ -7204,6 +7278,7 @@ function bindEvents() {
             statValue: parseFloat(btn.dataset.statVal) || 0,
             focusCostIsDependent,
             actionCostType,
+            useFreeBlock,
             vsIntensity
           };
           render();
@@ -7213,14 +7288,26 @@ function bindEvents() {
             quickAccessVsIntensity = '';
             if (intensityInput) intensityInput.value = '';
           }
+          const character = currentCharacter();
           let rollName = name;
           let needsRender = false;
-          if (isWeaponAttack && quickAccessOpportunityAttack) {
+          if (useCombo) {
+            rollName = `${name} (Combo)`;
+            quickAccessCombo = false;
+            needsRender = true;
+          } else if (useOpportunity) {
             rollName = `${name} (Attaque d'opportunité)`;
             quickAccessOpportunityAttack = false;
             needsRender = true;
+          } else if (useFreeBlock) {
+            rollName = `${name} (Free block)`;
+            quickAccessFreeBlock = false;
+            needsRender = true;
           }
-          if (consumeCharacterAction(currentCharacter(), actionCostType)) {
+          if (consumeCharacterAction(character, actionCostType)) {
+            needsRender = true;
+          }
+          if (isWeaponAttack && !useCombo && grantWeaponComboIfEligible(character)) {
             needsRender = true;
           }
           if (needsRender) render();
@@ -7243,6 +7330,20 @@ function bindEvents() {
   app.querySelectorAll('.qa-opportunity-attack').forEach((checkbox) => {
     checkbox.addEventListener('change', () => {
       quickAccessOpportunityAttack = checkbox.checked;
+      if (quickAccessOpportunityAttack) quickAccessCombo = false;
+      render();
+    });
+  });
+  app.querySelectorAll('.qa-free-block').forEach((checkbox) => {
+    checkbox.addEventListener('change', () => {
+      quickAccessFreeBlock = checkbox.checked;
+      render();
+    });
+  });
+  app.querySelectorAll('.qa-combo').forEach((checkbox) => {
+    checkbox.addEventListener('change', () => {
+      quickAccessCombo = checkbox.checked;
+      if (quickAccessCombo) quickAccessOpportunityAttack = false;
       render();
     });
   });
@@ -7287,10 +7388,17 @@ function bindEvents() {
         const expression = translateFormula(pendingRoll.expression, variables) || pendingRoll.expression;
         rollFormulaEffect(pendingRoll.name, pendingRoll.tierLabel, expression);
       } else {
-        if (consumeCharacterAction(character, pendingRoll.actionCostType)) {
-          render();
+        let needsRender = false;
+        if (pendingRoll.useFreeBlock && quickAccessFreeBlock) {
+          quickAccessFreeBlock = false;
+          needsRender = true;
         }
-        const rollName = pendingRoll.statIsDependent ? `${pendingRoll.name} (${statName})` : pendingRoll.name;
+        if (consumeCharacterAction(character, pendingRoll.actionCostType)) {
+          needsRender = true;
+        }
+        if (needsRender) render();
+        const baseRollName = pendingRoll.statIsDependent ? `${pendingRoll.name} (${statName})` : pendingRoll.name;
+        const rollName = pendingRoll.useFreeBlock ? `${baseRollName} (Free block)` : baseRollName;
         rollUniversalCheck(rollName, statValue + pendingRoll.touchBonus, pendingRoll.targetTier, pendingRoll.csLevel, pendingRoll.vsIntensity);
       }
     };
