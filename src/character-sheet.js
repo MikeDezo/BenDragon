@@ -46,7 +46,7 @@ const tables = {
   Skills: ['Name', 'Skill Type', 'Stat', 'CS Level', 'Action Type', 'Focus Cost', 'Description', 'White', 'Green', 'Yellow', 'Red', 'Natural Red', 'Critical Red', 'Specialisation'],
   Spell: ['Name', 'Scell Value', 'Action Type', 'Mana Cost', 'Scells', 'Description', 'Intention', 'White', 'Green', 'Yellow', 'Red', 'Natural Red', 'Critical Red', 'Roll Stat', 'Specialisation'],
   Specialisations: ['Name', 'Actual LVL', 'Touch Bonus', 'Potential Bonus', 'Special Effect', 'Ini Bonus'],
-  Weapons: ['Name', 'Description', 'Specialisation', 'Touch Stat', 'Touch Bonus', 'Touch CS', 'Damage Bonus Stat', 'Effective Range', 'Yellow Range', 'Red Range', 'Dice', 'Potential Bonus', 'Two handed?', 'Quality', 'Critical Multiplier'],
+  Weapons: ['Name', 'Description', 'Specialisation', 'Touch Stat', 'Touch Bonus', 'Touch CS', 'Damage Bonus Stat', 'Effective Range', 'Yellow Range', 'Red Range', 'Dice', 'Potential Bonus', 'Two handed?', 'Free Block', 'Combo', 'Quality', 'Critical Multiplier'],
   Armor: ['Name', 'Physical Protection', 'Energy Protection', 'Quality', 'Rune Slots', 'Runes', 'Description'],
   Inventory: ['Qte', 'Name', 'Description', 'Localisation'],
   Relations: ['Name', 'Race', 'Genre', 'Age', 'Link', 'Relation Type', 'Description'],
@@ -55,6 +55,7 @@ const tables = {
   'DM note': ['Note'],
   'Unique Power': ['Name', 'Description', 'Cost']
 };
+const WEAPON_STORAGE_COLUMNS = [0, 12, 9, 1, 11, 15, 2, 3, 4, 5, 6, 14, 10, 16, 17, 8, 13];
 
 const ACTION_TYPES_ROWS = [
   ['Attaque Normal', 'Full', 'Une attaque normale représente une attaque effectuée sans compétence particulière, sans spécialisation ou sans technique spéciale.', "Déclenche une attaque d'opportunité de la part de l'adversaire à l'aide d'une Action de Réaction.", 'Échec', 'Réussite', 'Réussite', 'Réussite', 'Coup Critique\n+50% de dégats', 'Coup Critique\n+5 Karma\n+50% de dégats\n+1 Action instantannément'],
@@ -474,8 +475,7 @@ async function sortTable(tableName, columnIndex) {
     }
   }
 
-  const weaponStorageColumns = [0, 12, 9, 1, 11, 15, 2, 3, 4, 5, 6, 14, 10, 8, 13];
-  const sourceColumnIndex = tableName === 'Weapons' ? weaponStorageColumns[columnIndex] : columnIndex;
+  const sourceColumnIndex = tableName === 'Weapons' ? WEAPON_STORAGE_COLUMNS[columnIndex] : columnIndex;
 
   rows.sort((rowA, rowB) => {
     let valA = rowA ? rowA[sourceColumnIndex] : '';
@@ -490,9 +490,9 @@ async function sortTable(tableName, columnIndex) {
         valB = valB || '0';
       }
     } else if (tableName === 'Weapons') {
-      if (headers[columnIndex] === 'Two handed?') {
-        valA = Boolean(rowA?.[10]);
-        valB = Boolean(rowB?.[10]);
+      if (['Two handed?', 'Free Block', 'Combo'].includes(headers[columnIndex])) {
+        valA = rowA?.[sourceColumnIndex] === true || rowA?.[sourceColumnIndex] === 'true' || rowA?.[sourceColumnIndex] === 'on';
+        valB = rowB?.[sourceColumnIndex] === true || rowB?.[sourceColumnIndex] === 'true' || rowB?.[sourceColumnIndex] === 'on';
       }
     }
 
@@ -1367,14 +1367,13 @@ function getCustomRollVariableMap(character, focusCostOverride = quickAccessDepe
       : storedRows && typeof storedRows === 'object'
         ? Object.keys(storedRows).sort((a, b) => Number(a) - Number(b)).map((key) => storedRows[key])
         : [];
-    const weaponStorageColumns = [0, 12, 9, 1, 11, 15, 2, 3, 4, 5, 6, 14, 10, 8, 13];
     rows.forEach((row, rowIndex) => {
       if (!row || typeof row !== 'object') return;
       const rowName = String(Array.isArray(row) ? row[0] : (row.Name ?? row.name ?? row[0] ?? '')).trim() || `Row ${rowIndex + 1}`;
       const cells = Array.isArray(row)
         ? Object.entries(row).map(([storageIndex, value]) => {
           const index = Number(storageIndex);
-          const headerIndex = tableName === 'Weapons' ? weaponStorageColumns.indexOf(index) : index;
+          const headerIndex = tableName === 'Weapons' ? WEAPON_STORAGE_COLUMNS.indexOf(index) : index;
           const header = headers[headerIndex] || `Column ${index + 1}`;
           if (tableName === 'Skills' && rowIndex === selectedSkillIndex && header === 'Focus Cost' &&
             String(value ?? '').trim().toLowerCase() === 'depend' && focusCostOverride !== null) {
@@ -1807,9 +1806,9 @@ function bindArmorRuneInputs(container = app) {
   });
 }
 
-function editableCheckbox(path, value) {
+function editableCheckbox(path, value, label = 'Checkbox') {
   const checked = value === true || value === 'true' || value === 'on';
-  return `<label class="checkbox-cell"><input type="checkbox" data-path="${path}" data-checkbox="true" aria-label="Two handed" ${checked ? 'checked' : ''}></label>`;
+  return `<label class="checkbox-cell"><input type="checkbox" data-path="${path}" data-checkbox="true" aria-label="${esc(label)}" ${checked ? 'checked' : ''}></label>`;
 }
 
 function applySpecialisationLevel(row, level) {
@@ -5094,7 +5093,6 @@ function tablePage(name, character) {
       ? [0, 13, ...headers.map((_, index) => index).filter((index) => index !== 0 && index !== 13)]
       : headers.map((_, index) => index);
   const canCopyPasteRows = name === 'Skills' || name === 'Spell';
-  const weaponStorageColumns = [0, 12, 9, 1, 11, 15, 2, 3, 4, 5, 6, 14, 10, 8, 13];
   const canDeleteRows = ['Skills', 'Spell', 'Specialisations', 'Weapons', 'Armor', 'Inventory', 'Relations', 'Monture', 'Note du joueur', 'DM note', 'Unique Power'].includes(name);
 
   const tableClass = name === 'Action Types'
@@ -5156,7 +5154,7 @@ function tablePage(name, character) {
     const rowActionsAfterData = canCopyPasteRows ? '' : rowActionsHtml;
     return `<tr${skillTypeClass ? ` class="${skillTypeClass}"` : ''}>${rowActionsBeforeData}${displayColumns.map((columnIndex) => {
     const header = headers[columnIndex];
-    const sourceColumnIndex = name === 'Weapons' ? weaponStorageColumns[columnIndex] : columnIndex;
+    const sourceColumnIndex = name === 'Weapons' ? WEAPON_STORAGE_COLUMNS[columnIndex] : columnIndex;
     const specialisationDefault = name === 'Specialisations' && sourceColumnIndex === 1 ? 'Unspecialised' : (name === 'Specialisations' && [2, 3, 5].includes(sourceColumnIndex) ? '0' : '');
     const defaultValue = name === 'Spell' && header === 'Roll Stat' ? 'Intelligence' : (name === 'Weapons' && header === 'Touch CS' ? '0' : specialisationDefault);
     const val = row[sourceColumnIndex] || (name === 'Weapons' && header === 'Critical Multiplier' ? '1.5' : defaultValue);
@@ -5220,8 +5218,8 @@ function tablePage(name, character) {
     if (name === 'Weapons' && header === 'Critical Multiplier') {
       return `<td>${editableDecimal(path, val, 'cell-input', 'min="0.01"')}</td>`;
     }
-    if (name === 'Weapons' && header === 'Two handed?') {
-      return `<td>${editableCheckbox(path, val)}</td>`;
+    if (name === 'Weapons' && ['Two handed?', 'Free Block', 'Combo'].includes(header)) {
+      return `<td>${editableCheckbox(path, val, header)}</td>`;
     }
     if (name === 'Armor' && (header === 'Physical Protection' || header === 'Energy Protection')) {
       return `<td>${editableInteger(path, val)}</td>`;
