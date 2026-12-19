@@ -36,6 +36,7 @@ const infoFields = [['Player Name', 'playerName'], ['Name', 'name'], ['Gender', 
 const DEFAULT_TABLE_ROWS = 2;
 const stats = ['Fighting', 'Strength', 'Agility', 'Endurance', 'Speed', 'Intelligence', 'Wisdom', 'Intuition', 'Psyche', 'Luck', 'Karma'];
 let pendingDependentSkillRoll = null;
+let pendingActionTotalRoll = null;
 let quickAccessVsIntensity = '';
 let quickAccessD100Mode = '';
 let quickAccessDependentFocusCost = null;
@@ -2013,6 +2014,32 @@ function dependentSkillRollModalHtml() {
   </div>`;
 }
 
+function actionTotalRollModalHtml() {
+  if (!pendingActionTotalRoll) return '';
+  return `<div class="modal-backdrop" id="action-total-roll-backdrop" role="dialog" aria-modal="true" aria-labelledby="action-total-roll-title">
+    <div class="xp-modal" id="action-total-roll-dialog" style="max-width: 390px;">
+      <div class="xp-modal-header">
+        <h2 class="xp-modal-title" id="action-total-roll-title">Action Total Roll (${esc(pendingActionTotalRoll.formatted)})</h2>
+        <button type="button" class="xp-modal-close" id="action-total-roll-close" title="Close dialog">&times;</button>
+      </div>
+      <div class="xp-modal-body">
+        <div class="xp-modal-info">
+          Jet de <strong>Fighting</strong> (${pendingActionTotalRoll.fighting} &rarr; ${esc(pendingActionTotalRoll.rankName)}) :<br>
+          Blanc / Vert = <strong>${pendingActionTotalRoll.roundDown}</strong> (Round Down) &bull; Jaune+ = <strong>${pendingActionTotalRoll.roundUp}</strong> (Round Up)
+          <div class="action-total-karma-hint">Karma actuel : <strong>${esc(pendingActionTotalRoll.karma)}</strong> &bull; Cible Jaune : Vert = 1 Karma, Blanc = 2 Karma</div>
+        </div>
+        <div class="action-total-modal-choices">
+          <button type="button" class="action-total-choice-btn bg-gray" id="action-total-roll-no-karma">No Karma</button>
+          <button type="button" class="action-total-choice-btn bg-yellow" id="action-total-roll-yellow-karma">Yellow (Karma)</button>
+        </div>
+      </div>
+      <div class="xp-modal-footer">
+        <button type="button" class="toolbar-button secondary" id="action-total-roll-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>`;
+}
+
 let isAddManaPoolModalOpen = false;
 
 function openAddManaPoolModal() {
@@ -3002,12 +3029,14 @@ function computeActionTotalInfo(statSum) {
   };
 }
 
-function resolveActionTotalRounding(actionTotalInfo, outcomeType) {
-  const isRoundUp = outcomeType === 'yellow' || outcomeType === 'red' || outcomeType === 'crit-success';
+function resolveActionTotalRounding(actionTotalInfo, outcomeType, targetTier = 'standard') {
+  const isNaturalYellowOrHigher = outcomeType === 'yellow' || outcomeType === 'red' || outcomeType === 'crit-success';
+  const isRoundUp = targetTier === 'yellow' || isNaturalYellowOrHigher;
   return {
     isRoundUp,
     direction: isRoundUp ? 'Round Up' : 'Round Down',
-    resolvedActions: isRoundUp ? actionTotalInfo.roundUp : actionTotalInfo.roundDown
+    resolvedActions: isRoundUp ? actionTotalInfo.roundUp : actionTotalInfo.roundDown,
+    usedKarmaTarget: targetTier === 'yellow'
   };
 }
 
@@ -3021,7 +3050,9 @@ function getResolvedActionTotalRoll(character, actionTotalInfo) {
     rawTenths: saved.rawTenths,
     resolvedActions,
     direction: saved.direction || (resolvedActions >= actionTotalInfo.roundUp ? 'Round Up' : 'Round Down'),
-    outcomeType: saved.outcomeType || null
+    outcomeType: saved.outcomeType || null,
+    targetTier: saved.targetTier || 'standard',
+    karmaCost: Number(saved.karmaCost) || 0
   };
 }
 
@@ -3056,7 +3087,7 @@ function displayAndAnnounceRollResult(statName, statValue, rolledTotal, charName
 
   let actionTotalRounding = null;
   if (actionTotalRoll) {
-    actionTotalRounding = resolveActionTotalRounding(actionTotalRoll, resolution.outcomeType);
+    actionTotalRounding = resolveActionTotalRounding(actionTotalRoll, resolution.outcomeType, targetTier);
     finalOutcomeLabel = `${finalOutcomeLabel} ➔ ${actionTotalRounding.direction} (${actionTotalRounding.resolvedActions})`;
 
     const targetChar = (characterId && state.characters[characterId]) || (broadcast ? currentCharacter() : null);
@@ -3066,7 +3097,9 @@ function displayAndAnnounceRollResult(statName, statValue, rolledTotal, charName
         rawTenths: actionTotalRoll.rawTenths,
         resolvedActions: actionTotalRounding.resolvedActions,
         direction: actionTotalRounding.direction,
-        outcomeType: resolution.outcomeType
+        outcomeType: resolution.outcomeType,
+        targetTier,
+        karmaCost
       };
       targetChar.updatedAt = Date.now();
       state.updatedAt = Date.now();
@@ -3973,7 +4006,35 @@ async function rollAllUnassignedInitiative(roundType = 'First round') {
   }
 }
 
-async function rollActionTotalFighting() {
+function openActionTotalRollModal() {
+  const character = currentCharacter();
+  if (!character) return;
+  const st = character.data?.stats || {};
+  const fighting = parseFloat(st.Fighting ?? st['Combat Capacity'] ?? '6') || 0;
+  const strength = parseFloat(st.Strength ?? '6') || 0;
+  const agility = parseFloat(st.Agility ?? '6') || 0;
+  const endurance = parseFloat(st.Endurance ?? '6') || 0;
+  const speed = parseFloat(st.Speed ?? st.Movement ?? '6') || 0;
+  const intelligence = parseFloat(st.Intelligence ?? '6') || 0;
+  const wisdom = parseFloat(st.Wisdom ?? '6') || 0;
+  const intuition = parseFloat(st.Intuition ?? '6') || 0;
+  const psyche = parseFloat(st.Psyche ?? '6') || 0;
+  const statSum = fighting + strength + agility + endurance + speed + intelligence + wisdom + intuition + psyche;
+  const actionTotalInfo = computeActionTotalInfo(statSum);
+  if (!actionTotalInfo.canRollRounding) return;
+  const preview = resolveUniversalRoll(fighting, 50);
+  pendingActionTotalRoll = {
+    formatted: actionTotalInfo.formatted,
+    roundDown: actionTotalInfo.roundDown,
+    roundUp: actionTotalInfo.roundUp,
+    fighting,
+    rankName: preview.rankName,
+    karma: st.Karma ?? '0'
+  };
+  render();
+}
+
+async function rollActionTotalFighting(targetTier = 'standard') {
   const character = currentCharacter();
   if (!character) return;
   const charId = activeCharacterId || Object.entries(state.characters).find(([_, c]) => c === character)?.[0] || null;
@@ -4011,12 +4072,14 @@ async function rollActionTotalFighting() {
     roundUp: actionTotalInfo.roundUp
   };
 
+  const normalizedTarget = targetTier === 'yellow' ? 'yellow' : 'standard';
+
   const rollInfo = {
     rollId,
     type: 'stat',
     statName: `Action Total (${actionTotalInfo.formatted}) — Fighting`,
     statValue: fighting,
-    targetTier: 'standard',
+    targetTier: normalizedTarget,
     columnShift: 0,
     vsIntensity: null,
     actionTotalRoll,
@@ -4051,7 +4114,8 @@ async function rollActionTotalFighting() {
       await OBR.broadcast.sendMessage('dice-plus/roll-request', payload, { destination: 'LOCAL' });
       if (OBR.notification?.show) {
         const preview = resolveUniversalRoll(fighting, 50);
-        OBR.notification.show(`Rolling Fighting for Action Total (${actionTotalInfo.formatted}) (${fighting} ➔ ${preview.rankName})...`);
+        const targetNote = normalizedTarget === 'yellow' ? ' [Target: YELLOW / Karma]' : '';
+        OBR.notification.show(`Rolling Fighting for Action Total (${actionTotalInfo.formatted})${targetNote} (${fighting} ➔ ${preview.rankName})...`);
       }
     } catch (err) {
       try {
@@ -4068,7 +4132,7 @@ async function rollActionTotalFighting() {
       playerName,
       false,
       rollId,
-      'standard',
+      normalizedTarget,
       0,
       null,
       null,
@@ -4570,7 +4634,7 @@ function statsPage(character) {
   const actionTotalAttrs = actionTotalClickable ? ' data-roll-action-total="true"' : '';
   const actionTotalTitle = actionTotalClickable
     ? (resolvedActionRoll
-      ? `Action Total: ${resolvedActionRoll.resolvedActions} (${actionTotal}, ${resolvedActionRoll.direction}) — Cliquer pour relancer Fighting`
+      ? `Action Total: ${resolvedActionRoll.resolvedActions} (${actionTotal}, ${resolvedActionRoll.direction}${resolvedActionRoll.karmaCost > 0 ? `, Karma: ${resolvedActionRoll.karmaCost}` : ''}) — Cliquer pour relancer Fighting`
       : `Action Total (${actionTotal}): Cliquer pour lancer Fighting (Blanc/Vert = ${actionTotalInfo.roundDown}, Jaune+ = ${actionTotalInfo.roundUp})`)
     : '';
   const actionTotalTitleAttr = actionTotalTitle ? ` title="${esc(actionTotalTitle)}"` : '';
@@ -4789,7 +4853,7 @@ function updateStatsCalculations() {
   const actionTotalBlinking = actionTotalClickable && !resolvedActionRoll;
   const actionTotalTitle = actionTotalClickable
     ? (resolvedActionRoll
-      ? `Action Total: ${resolvedActionRoll.resolvedActions} (${actionTotal}, ${resolvedActionRoll.direction}) — Cliquer pour relancer Fighting`
+      ? `Action Total: ${resolvedActionRoll.resolvedActions} (${actionTotal}, ${resolvedActionRoll.direction}${resolvedActionRoll.karmaCost > 0 ? `, Karma: ${resolvedActionRoll.karmaCost}` : ''}) — Cliquer pour relancer Fighting`
       : `Action Total (${actionTotal}): Cliquer pour lancer Fighting (Blanc/Vert = ${actionTotalInfo.roundDown}, Jaune+ = ${actionTotalInfo.roundUp})`)
     : '';
   app.querySelectorAll('.action-total-cell').forEach((cell) => {
@@ -5843,6 +5907,7 @@ function render(focusPath = null, selectAll = false) {
     </main>
     ${addXpModalHtml(character)}
     ${dependentSkillRollModalHtml()}
+    ${actionTotalRollModalHtml()}
     ${importSheetModalHtml(character)}
     ${addManaPoolModalHtml()}
   </div>`;
@@ -6921,9 +6986,27 @@ function bindEvents() {
       if (cell.dataset.rollActionTotal !== 'true') return;
       e.preventDefault();
       e.stopPropagation();
-      rollActionTotalFighting();
+      openActionTotalRollModal();
     });
   });
+  if (pendingActionTotalRoll) {
+    const closeActionTotalModal = () => {
+      pendingActionTotalRoll = null;
+      render();
+    };
+    const triggerActionTotalRoll = (targetTier) => {
+      pendingActionTotalRoll = null;
+      render();
+      rollActionTotalFighting(targetTier);
+    };
+    app.querySelector('#action-total-roll-no-karma')?.addEventListener('click', () => triggerActionTotalRoll('standard'));
+    app.querySelector('#action-total-roll-yellow-karma')?.addEventListener('click', () => triggerActionTotalRoll('yellow'));
+    app.querySelector('#action-total-roll-cancel')?.addEventListener('click', closeActionTotalModal);
+    app.querySelector('#action-total-roll-close')?.addEventListener('click', closeActionTotalModal);
+    app.querySelector('#action-total-roll-backdrop')?.addEventListener('click', (event) => {
+      if (event.target.id === 'action-total-roll-backdrop') closeActionTotalModal();
+    });
+  }
   app.querySelectorAll('[data-qa-universal-roll]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.preventDefault();

@@ -63,6 +63,15 @@ for (const outcome of ['yellow', 'red', 'crit-success']) {
   assert.equal(result.resolvedActions, 3);
 }
 
+// With Karma targetTier='yellow', white and green rolls are boosted into yellow -> Round Up
+for (const outcome of ['crit-fail', 'fail', 'green', 'yellow', 'red', 'crit-success']) {
+  const result = resolveActionTotalRounding(info26, outcome, 'yellow');
+  assert.equal(result.isRoundUp, true, `Expected ${outcome} with Yellow Karma target to round up`);
+  assert.equal(result.direction, 'Round Up');
+  assert.equal(result.resolvedActions, 3);
+  assert.equal(result.usedKarmaTarget, true);
+}
+
 // Integration with resolveUniversalRoll for Fighting stat = 20
 const whiteRoll = resolveUniversalRoll(20, 10);
 assert.equal(resolveActionTotalRounding(info26, whiteRoll.outcomeType).resolvedActions, 2);
