@@ -2835,7 +2835,7 @@ const playedWrongSoundIds = new Set();
 
 function playWrongAnswerSound(broadcast = true, soundId = null) {
   const effectiveSoundId = soundId || `wrong_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-  if (playedWrongSoundIds.has(effectiveSoundId)) return;
+  if (playedWrongSoundIds.has(effectiveSoundId)) return false;
   playedWrongSoundIds.add(effectiveSoundId);
   if (playedWrongSoundIds.size > 50) {
     const oldest = playedWrongSoundIds.values().next().value;
@@ -2856,14 +2856,25 @@ function playWrongAnswerSound(broadcast = true, soundId = null) {
   }
 
   if (broadcast && OBR.isAvailable && OBR.broadcast) {
-    try {
-      OBR.broadcast.sendMessage('terranova/sound-effect', {
-        sound: 'wrong-answer',
-        soundId: effectiveSoundId,
-        timestamp: Date.now()
-      }, { destination: 'ALL' });
-    } catch (e) {}
+    Promise.resolve().then(async () => {
+      let playerId = user?.id || 'local-player';
+      let playerName = user?.name || 'Joueur';
+      try {
+        playerId = await OBR.player.getId();
+        playerName = (await OBR.player.getName()) || playerName;
+      } catch (e) {}
+      try {
+        await OBR.broadcast.sendMessage('terranova/sound-effect', {
+          sound: 'wrong-answer',
+          soundId: effectiveSoundId,
+          playerId,
+          playerName,
+          timestamp: Date.now()
+        }, { destination: 'ALL' });
+      } catch (e) {}
+    });
   }
+  return true;
 }
 
 function rollResultBannerHtml() {
@@ -7174,7 +7185,11 @@ async function initialise() {
     OBR.broadcast.onMessage('terranova/sound-effect', (event) => {
       const data = event.data;
       if (data?.sound === 'wrong-answer') {
-        playWrongAnswerSound(false, data.soundId || null);
+        const played = playWrongAnswerSound(false, data.soundId || null);
+        if (played && data.playerId !== user.id && OBR.notification?.show) {
+          const senderName = String(data.playerName || 'Un joueur').trim() || 'Un joueur';
+          OBR.notification.show(`${senderName} as essayer de CHEATER !!!!`, 'WARNING');
+        }
       }
     });
   }
