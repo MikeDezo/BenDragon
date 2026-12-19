@@ -228,7 +228,9 @@ const blankCharacter = (name = 'New Character') => ({
       ManaPoolBonus: '0',
       Focus: '0',
       FullRestante: '0',
-      FreeRestante: '0'
+      FreeRestante: '0',
+      FreeBlock: '0',
+      Combo: '0'
     },
     tables: {
       Weapons: Array.from({ length: DEFAULT_TABLE_ROWS }, () => ({})),
@@ -4345,6 +4347,8 @@ function statsPage(character) {
   const focus = st.Focus ?? '0';
   const fullRestante = st.FullRestante ?? '0';
   const freeRestante = st.FreeRestante ?? '0';
+  const freeBlock = st.FreeBlock ?? '0';
+  const combo = st.Combo ?? '0';
 
   const numFighting = parseFloat(fighting) || 0;
   const numStrength = parseFloat(strength) || 0;
@@ -4364,8 +4368,6 @@ function statsPage(character) {
   const statSum = numFighting + numStrength + numAgility + numEndurance + numSpeed + numIntelligence + numWisdom + numIntuition + numPsyche;
   const karmaLevel = Math.floor(statSum / 9);
   const actionTotal = (Math.floor((statSum / 90) * 10) / 10).toFixed(1);
-  const firstRoundBonus = Math.floor(numIntuition / 10);
-  const nextRoundsBonus = Math.floor(numSpeed / 10);
 
   return `<div class="stats-page-layout">
     <div class="stats-left-panel">
@@ -4465,38 +4467,22 @@ function statsPage(character) {
 
         <div class="excel-spacer-row"></div>
 
-        <!-- Rows 12-14: Initiative & Actions & Focus -->
+        <!-- Rows 12-14: Actions & Focus (Initiative bonuses stay calculated in background) -->
         <div class="excel-initiative-block">
-          <!-- Col 1-2: Initiative -->
-          <div class="ini-col">
-            <div class="excel-row mini-row">
-              <div class="excel-cell bg-gray text-bold label-cell">Initiative</div>
-              <div class="excel-cell bg-gray text-bold input-cell static-text">1D12 +</div>
-            </div>
-            <div class="excel-row mini-row">
-              <div class="excel-cell bg-blue text-bold label-cell">First round</div>
-              <div class="excel-cell bg-blue text-bold calc-cell"><span class="auto-value" id="calc-first-round">${firstRoundBonus}</span></div>
-            </div>
-            <div class="excel-row mini-row">
-              <div class="excel-cell bg-coral text-bold label-cell">Next Rounds</div>
-              <div class="excel-cell bg-coral text-bold calc-cell"><span class="auto-value" id="calc-next-rounds">${nextRoundsBonus}</span></div>
-            </div>
-          </div>
+          <!-- Col 1-4: Action Total, Full Restante, Free Restante, Free Block, Combo -->
+          <div class="actions-summary-col">
+            <div class="excel-cell bg-peach text-bold label-cell actions-total-label actions-row-divider">Action Total</div>
+            <div class="excel-cell bg-peach text-bold calc-cell actions-row-end actions-row-divider"><span class="auto-value" id="calc-action-total">${actionTotal}</span></div>
 
-          <!-- Col 3-4: Action Total, Full Restante, Free Restante -->
-          <div class="actions-col">
-            <div class="excel-row mini-row">
-              <div class="excel-cell bg-yellow text-bold label-cell">Action Total</div>
-              <div class="excel-cell bg-yellow text-bold calc-cell"><span class="auto-value" id="calc-action-total">${actionTotal}</span></div>
-            </div>
-            <div class="excel-row mini-row">
-              <div class="excel-cell bg-yellow text-bold label-cell">Full Restante</div>
-              <div class="excel-cell bg-light input-cell">${editable('stats.FullRestante', fullRestante, 'stat-input-cell', '0')}</div>
-            </div>
-            <div class="excel-row mini-row">
-              <div class="excel-cell bg-yellow text-bold label-cell">Free Restante</div>
-              <div class="excel-cell bg-light input-cell">${editable('stats.FreeRestante', freeRestante, 'stat-input-cell', '0')}</div>
-            </div>
+            <div class="excel-cell bg-peach text-bold label-cell actions-row-divider">Full Restante</div>
+            <div class="excel-cell bg-light input-cell actions-row-divider">${editable('stats.FullRestante', fullRestante, 'stat-input-cell', '0')}</div>
+            <div class="excel-cell bg-peach text-bold label-cell actions-row-divider">Free Block</div>
+            <div class="excel-cell bg-light input-cell actions-row-end actions-row-divider">${editable('stats.FreeBlock', freeBlock, 'stat-input-cell', '0')}</div>
+
+            <div class="excel-cell bg-peach text-bold label-cell">Free Restante</div>
+            <div class="excel-cell bg-light input-cell">${editable('stats.FreeRestante', freeRestante, 'stat-input-cell', '0')}</div>
+            <div class="excel-cell bg-peach text-bold label-cell">Combo</div>
+            <div class="excel-cell bg-light input-cell actions-row-end">${editable('stats.Combo', combo, 'stat-input-cell', '0')}</div>
           </div>
 
           <!-- Col 5-6: Focus (full contour and height) -->
@@ -4546,8 +4532,6 @@ function updateStatsCalculations() {
   const statSum = fighting + strength + agility + endurance + speed + intelligence + wisdom + intuition + psyche;
   const karmaLevel = Math.floor(statSum / 9);
   const actionTotal = (Math.floor((statSum / 90) * 10) / 10).toFixed(1);
-  const firstRoundBonus = Math.floor(intuition / 10);
-  const nextRoundsBonus = Math.floor(speed / 10);
 
   const moveEl = app.querySelector('#calc-movement');
   if (moveEl) moveEl.textContent = movement;
@@ -4586,12 +4570,6 @@ function updateStatsCalculations() {
 
   const actEl = app.querySelector('#calc-action-total');
   if (actEl) actEl.textContent = actionTotal;
-
-  const frEl = app.querySelector('#calc-first-round');
-  if (frEl) frEl.textContent = firstRoundBonus;
-
-  const nrEl = app.querySelector('#calc-next-rounds');
-  if (nrEl) nrEl.textContent = nextRoundsBonus;
 
   const selectedWIdx = character.data?.quickAccessWeaponSlot ?? (Array.isArray(character?.data?.quickAccessWeaponSlots) ? character.data.quickAccessWeaponSlots[0] : 0);
   const weaponInfo = getSelectedWeaponDamageInfo(character, selectedWIdx);

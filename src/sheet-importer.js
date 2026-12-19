@@ -181,6 +181,8 @@ function parseStatsSheet(workbook) {
     { keys: ['mana pool bonus', 'mana pool'], target: 'ManaPoolBonus' },
     { keys: ['focus'], target: 'Focus' },
     { keys: ['full restante', 'action full', 'full'], target: 'FullRestante' },
+    { keys: ['free block'], target: 'FreeBlock' },
+    { keys: ['combo'], target: 'Combo' },
     { keys: ['free restante', 'action libre', 'free'], target: 'FreeRestante' }
   ];
 
