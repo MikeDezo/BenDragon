@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { resolveUniversalRoll } from '../src/universal-chart-data.js';
+
+const source = fs.readFileSync(new URL('../src/character-sheet.js', import.meta.url), 'utf8');
+
+function loadFunction(name, nextFunction) {
+  const start = source.indexOf(`function ${name}(`);
+  const end = source.indexOf(`\nfunction ${nextFunction}(`, start);
+  assert.notEqual(start, -1, `Expected to find ${name} in character-sheet.js`);
+  assert.notEqual(end, -1, `Expected to find ${nextFunction} after ${name}`);
+  return new Function(`${source.slice(start, end)}; return ${name};`)();
+}
+
+const computeActionTotalInfo = loadFunction('computeActionTotalInfo', 'resolveActionTotalRounding');
+const resolveActionTotalRounding = loadFunction('resolveActionTotalRounding', 'getResolvedActionTotalRoll');
+const getResolvedActionTotalRoll = loadFunction('getResolvedActionTotalRoll', 'displayAndAnnounceRollResult');
+
+// #.0 through #.4 should NOT blink or be rollable
+for (const [statSum, expectedFormatted] of [
+  [180, '2.0'],
+  [189, '2.1'],
+  [198, '2.2'],
+  [207, '2.3'],
+  [216, '2.4'],
+  [270, '3.0']
+]) {
+  const info = computeActionTotalInfo(statSum);
+  assert.equal(info.formatted, expectedFormatted);
+  assert.equal(info.canRollRounding, false, `Expected ${expectedFormatted} not to blink`);
+}
+
+// #.5 through #.9 SHOULD blink and be rollable
+for (const [statSum, expectedFormatted, expectedDown, expectedUp] of [
+  [45, '0.5', 0, 1],
+  [225, '2.5', 2, 3],
+  [234, '2.6', 2, 3],
+  [243, '2.7', 2, 3],
+  [252, '2.8', 2, 3],
+  [261, '2.9', 2, 3]
+]) {
+  const info = computeActionTotalInfo(statSum);
+  assert.equal(info.formatted, expectedFormatted);
+  assert.equal(info.canRollRounding, true, `Expected ${expectedFormatted} to blink`);
+  assert.equal(info.roundDown, expectedDown);
+  assert.equal(info.roundUp, expectedUp);
+}
+
+// White, crit-fail, and green -> Round Down; yellow, red, crit-success -> Round Up
+const info26 = computeActionTotalInfo(234);
+for (const outcome of ['crit-fail', 'fail', 'green']) {
+  const result = resolveActionTotalRounding(info26, outcome);
+  assert.equal(result.isRoundUp, false, `Expected ${outcome} to round down`);
+  assert.equal(result.direction, 'Round Down');
+  assert.equal(result.resolvedActions, 2);
+}
+for (const outcome of ['yellow', 'red', 'crit-success']) {
+  const result = resolveActionTotalRounding(info26, outcome);
+  assert.equal(result.isRoundUp, true, `Expected ${outcome} to round up`);
+  assert.equal(result.direction, 'Round Up');
+  assert.equal(result.resolvedActions, 3);
+}
+
+// Integration with resolveUniversalRoll for Fighting stat = 20
+const whiteRoll = resolveUniversalRoll(20, 10);
+assert.equal(resolveActionTotalRounding(info26, whiteRoll.outcomeType).resolvedActions, 2);
+const greenRoll = resolveUniversalRoll(20, 60);
+assert.equal(greenRoll.outcomeType, 'green');
+assert.equal(resolveActionTotalRounding(info26, greenRoll.outcomeType).resolvedActions, 2);
+const yellowRoll = resolveUniversalRoll(20, 88);
+assert.equal(yellowRoll.outcomeType, 'yellow');
+assert.equal(resolveActionTotalRounding(info26, yellowRoll.outcomeType).resolvedActions, 3);
+const redRoll = resolveUniversalRoll(20, 97);
+assert.equal(redRoll.outcomeType, 'red');
+assert.equal(resolveActionTotalRounding(info26, redRoll.outcomeType).resolvedActions, 3);
+const critRoll = resolveUniversalRoll(20, 100);
+assert.equal(critRoll.outcomeType, 'crit-success');
+assert.equal(resolveActionTotalRounding(info26, critRoll.outcomeType).resolvedActions, 3);
+
+// Saved resolved roll invalidates when stats change rawTenths or leave #.5-#.9
+const char = {
+  data: {
+    actionTotalRoll: { rawTenths: 26, resolvedActions: 3, direction: 'Round Up', outcomeType: 'yellow' }
+  }
+};
+assert.equal(getResolvedActionTotalRoll(char, computeActionTotalInfo(234))?.resolvedActions, 3);
+assert.equal(getResolvedActionTotalRoll(char, computeActionTotalInfo(243)), null);
+assert.equal(getResolvedActionTotalRoll(char, computeActionTotalInfo(216)), null);
+
+console.log('✅ Action Total rounding tests passed.');

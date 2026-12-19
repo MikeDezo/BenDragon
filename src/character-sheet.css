@@ -2031,6 +2031,53 @@ body.col-resizing * {
   border-right: 0;
 }
 
+@keyframes actionTotalBlink {
+  0%, 100% {
+    background-color: #f8cbad;
+    color: #1a1e1b;
+    box-shadow: inset 0 0 0 1.5px #d97706;
+  }
+  50% {
+    background-color: #f59e0b;
+    color: #ffffff;
+    box-shadow: inset 0 0 8px rgba(180, 83, 9, 0.45), 0 0 8px rgba(245, 158, 11, 0.55);
+  }
+}
+
+.excel-cell.action-total-clickable {
+  cursor: pointer;
+  user-select: none;
+  transition: filter 0.12s ease, transform 0.08s ease, box-shadow 0.12s ease;
+}
+
+.excel-cell.action-total-clickable:hover {
+  filter: brightness(0.94);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.excel-cell.action-total-clickable:active {
+  transform: scale(0.97);
+}
+
+.excel-cell.action-total-blink {
+  animation: actionTotalBlink 1s ease-in-out infinite;
+}
+
+.excel-cell.action-total-blink .auto-value {
+  color: inherit;
+}
+
+.action-total-raw {
+  margin-left: 4px;
+  font-size: calc(10px * var(--font-scale, 1));
+  font-weight: 500;
+  opacity: 0.72;
+}
+
+.action-total-raw:empty {
+  display: none;
+}
+
 .focus-col {
   grid-column: 5 / span 2;
   display: grid;

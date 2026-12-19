@@ -2969,7 +2969,48 @@ function displayAndAnnounceInitiativeResult(label, bonus, d12Val, total, charNam
   render();
 }
 
-function displayAndAnnounceRollResult(statName, statValue, rolledTotal, charName, playerName, broadcast = true, rollId = null, targetTier = 'standard', columnShift = 0, vsIntensity = null, rollMode = null, originalRoll = null) {
+function computeActionTotalInfo(statSum) {
+  const safeSum = Number.isFinite(statSum) ? statSum : 0;
+  const rawTenths = Math.floor((safeSum / 90) * 10);
+  const baseActions = Math.floor(rawTenths / 10);
+  const tenths = ((rawTenths % 10) + 10) % 10;
+  const formatted = (rawTenths / 10).toFixed(1);
+  const canRollRounding = tenths >= 5 && tenths <= 9;
+  return {
+    rawTenths,
+    baseActions,
+    tenths,
+    formatted,
+    canRollRounding,
+    roundDown: baseActions,
+    roundUp: baseActions + 1
+  };
+}
+
+function resolveActionTotalRounding(actionTotalInfo, outcomeType) {
+  const isRoundUp = outcomeType === 'yellow' || outcomeType === 'red' || outcomeType === 'crit-success';
+  return {
+    isRoundUp,
+    direction: isRoundUp ? 'Round Up' : 'Round Down',
+    resolvedActions: isRoundUp ? actionTotalInfo.roundUp : actionTotalInfo.roundDown
+  };
+}
+
+function getResolvedActionTotalRoll(character, actionTotalInfo) {
+  const saved = character?.data?.actionTotalRoll;
+  if (!saved || !actionTotalInfo?.canRollRounding) return null;
+  if (saved.rawTenths !== actionTotalInfo.rawTenths) return null;
+  const resolvedActions = Number(saved.resolvedActions);
+  if (!Number.isFinite(resolvedActions)) return null;
+  return {
+    rawTenths: saved.rawTenths,
+    resolvedActions,
+    direction: saved.direction || (resolvedActions >= actionTotalInfo.roundUp ? 'Round Up' : 'Round Down'),
+    outcomeType: saved.outcomeType || null
+  };
+}
+
+function displayAndAnnounceRollResult(statName, statValue, rolledTotal, charName, playerName, broadcast = true, rollId = null, targetTier = 'standard', columnShift = 0, vsIntensity = null, rollMode = null, originalRoll = null, actionTotalRoll = null, characterId = null) {
   const cShift = parseInt(columnShift) || 0;
   const intensity = Number.isInteger(vsIntensity) ? vsIntensity : null;
   const rollAdjustment = intensity === null ? 0 : (parseFloat(statValue) || 0) - intensity;
@@ -2998,6 +3039,26 @@ function displayAndAnnounceRollResult(statName, statValue, rolledTotal, charName
     }
   }
 
+  let actionTotalRounding = null;
+  if (actionTotalRoll) {
+    actionTotalRounding = resolveActionTotalRounding(actionTotalRoll, resolution.outcomeType);
+    finalOutcomeLabel = `${finalOutcomeLabel} ➔ ${actionTotalRounding.direction} (${actionTotalRounding.resolvedActions})`;
+
+    const targetChar = (characterId && state.characters[characterId]) || (broadcast ? currentCharacter() : null);
+    if (targetChar && (broadcast || !OBR.isAvailable)) {
+      targetChar.data ??= {};
+      targetChar.data.actionTotalRoll = {
+        rawTenths: actionTotalRoll.rawTenths,
+        resolvedActions: actionTotalRounding.resolvedActions,
+        direction: actionTotalRounding.direction,
+        outcomeType: resolution.outcomeType
+      };
+      targetChar.updatedAt = Date.now();
+      state.updatedAt = Date.now();
+      queueSave(300);
+    }
+  }
+
   activeRollResult = {
     rollId: currentRollId,
     statName,
@@ -3015,6 +3076,7 @@ function displayAndAnnounceRollResult(statName, statValue, rolledTotal, charName
     colorTone: resolution.colorTone,
     outcomeType: resolution.outcomeType,
     outcomeLabel: finalOutcomeLabel,
+    actionTotalRounding,
     targetTier,
     karmaCost,
     columnShift: cShift,
@@ -3054,8 +3116,11 @@ function displayAndAnnounceRollResult(statName, statValue, rolledTotal, charName
     const isSuccess = resolution.outcomeType === 'green' || resolution.outcomeType === 'yellow' || resolution.outcomeType === 'red' || resolution.outcomeType === 'crit-success';
     const karmaNote = targetTier && targetTier !== 'standard' ? ` [Target: ${targetTier.toUpperCase()}${karmaCost > 0 ? `, Karma: ${karmaCost}` : ''}]` : '';
     const csNote = cShift !== 0 ? ` [CS: ${cShift > 0 ? '+' + cShift : cShift}]` : '';
+    const outcomeNotificationText = actionTotalRounding
+      ? `${resolution.outcomeLabel.toUpperCase()} ➔ ${actionTotalRounding.direction.toUpperCase()} (${actionTotalRounding.resolvedActions})`
+      : resolution.outcomeLabel.toUpperCase();
     OBR.notification.show(
-      `🎲 ${activeRollResult.charName} (${playerName || 'Player'}) rolled ${statName}${csNote} [${activeRollResult.statValue} ➔ ${resolution.rankName}]: D100 = ${resolution.roll} ➔ ${resolution.outcomeLabel.toUpperCase()}${karmaNote}`,
+      `🎲 ${activeRollResult.charName} (${playerName || 'Player'}) rolled ${statName}${csNote} [${activeRollResult.statValue} ➔ ${resolution.rankName}]: D100 = ${resolution.roll} ➔ ${outcomeNotificationText}${karmaNote}`,
       isSuccess ? 'DEFAULT' : 'WARNING'
     );
   }
@@ -3885,6 +3950,112 @@ async function rollAllUnassignedInitiative(roundType = 'First round') {
   }
 }
 
+async function rollActionTotalFighting() {
+  const character = currentCharacter();
+  if (!character) return;
+  const charId = activeCharacterId || Object.entries(state.characters).find(([_, c]) => c === character)?.[0] || null;
+  const st = character.data?.stats || {};
+  const fighting = parseFloat(st.Fighting ?? st['Combat Capacity'] ?? '6') || 0;
+  const strength = parseFloat(st.Strength ?? '6') || 0;
+  const agility = parseFloat(st.Agility ?? '6') || 0;
+  const endurance = parseFloat(st.Endurance ?? '6') || 0;
+  const speed = parseFloat(st.Speed ?? st.Movement ?? '6') || 0;
+  const intelligence = parseFloat(st.Intelligence ?? '6') || 0;
+  const wisdom = parseFloat(st.Wisdom ?? '6') || 0;
+  const intuition = parseFloat(st.Intuition ?? '6') || 0;
+  const psyche = parseFloat(st.Psyche ?? '6') || 0;
+  const statSum = fighting + strength + agility + endurance + speed + intelligence + wisdom + intuition + psyche;
+  const actionTotalInfo = computeActionTotalInfo(statSum);
+  if (!actionTotalInfo.canRollRounding) return;
+
+  const charName = character.name || 'Character';
+  const rollId = `roll_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+  const timestamp = Date.now();
+  let playerId = user?.id || 'local-player';
+  let playerName = user?.name || 'Player';
+
+  if (OBR.isAvailable) {
+    try {
+      playerId = await OBR.player.getId();
+      playerName = await OBR.player.getName();
+    } catch (e) {}
+  }
+
+  const actionTotalRoll = {
+    rawTenths: actionTotalInfo.rawTenths,
+    formatted: actionTotalInfo.formatted,
+    roundDown: actionTotalInfo.roundDown,
+    roundUp: actionTotalInfo.roundUp
+  };
+
+  const rollInfo = {
+    rollId,
+    type: 'stat',
+    statName: `Action Total (${actionTotalInfo.formatted}) — Fighting`,
+    statValue: fighting,
+    targetTier: 'standard',
+    columnShift: 0,
+    vsIntensity: null,
+    actionTotalRoll,
+    charName,
+    characterId: charId,
+    playerName,
+    playerId,
+    timestamp
+  };
+
+  pendingStatRolls.set(rollId, rollInfo);
+
+  const payload = {
+    rollId,
+    playerId,
+    playerName,
+    rollTarget: 'everyone',
+    diceNotation: '1d100',
+    diceCounts: { d1: 0, d2: 0, d3: 0, d4: 0, d6: 0, d8: 0, d10: 0, d12: 0, d20: 0, d100: 1, dF: 0 },
+    diceIndices: { d1: 0, d2: 0, d3: 0, d4: 0, d6: 0, d8: 0, d10: 0, d12: 0, d20: 0, d100: 0, dF: 0 },
+    showResults: true,
+    timestamp,
+    source: 'dice-plus'
+  };
+
+  if (OBR.isAvailable && OBR.broadcast) {
+    try {
+      await OBR.broadcast.sendMessage('terranova/stat-roll-start', rollInfo, { destination: 'ALL' });
+    } catch (e) {}
+
+    try {
+      await OBR.broadcast.sendMessage('dice-plus/roll-request', payload, { destination: 'LOCAL' });
+      if (OBR.notification?.show) {
+        const preview = resolveUniversalRoll(fighting, 50);
+        OBR.notification.show(`Rolling Fighting for Action Total (${actionTotalInfo.formatted}) (${fighting} ➔ ${preview.rankName})...`);
+      }
+    } catch (err) {
+      try {
+        await OBR.broadcast.sendMessage('dice-plus/roll-request', payload, { destination: 'ALL' });
+      } catch (e) {}
+    }
+  } else {
+    const roll = Math.floor(Math.random() * 100) + 1;
+    displayAndAnnounceRollResult(
+      rollInfo.statName,
+      fighting,
+      roll,
+      charName,
+      playerName,
+      false,
+      rollId,
+      'standard',
+      0,
+      null,
+      null,
+      null,
+      actionTotalRoll,
+      charId
+    );
+  }
+}
+
 async function rollDicePlus(statName) {
   const character = currentCharacter();
   const charId = activeCharacterId || Object.entries(state.characters).find(([_, c]) => c === character)?.[0] || null;
@@ -4367,7 +4538,21 @@ function statsPage(character) {
   const isManaEmergency = totalManaInputs > manaPoolTotal;
   const statSum = numFighting + numStrength + numAgility + numEndurance + numSpeed + numIntelligence + numWisdom + numIntuition + numPsyche;
   const karmaLevel = Math.floor(statSum / 9);
-  const actionTotal = (Math.floor((statSum / 90) * 10) / 10).toFixed(1);
+  const actionTotalInfo = computeActionTotalInfo(statSum);
+  const actionTotal = actionTotalInfo.formatted;
+  const resolvedActionRoll = getResolvedActionTotalRoll(character, actionTotalInfo);
+  const actionTotalClickable = actionTotalInfo.canRollRounding;
+  const actionTotalBlinking = actionTotalClickable && !resolvedActionRoll;
+  const actionTotalClasses = `${actionTotalClickable ? ' action-total-clickable' : ''}${actionTotalBlinking ? ' action-total-blink' : ''}`;
+  const actionTotalAttrs = actionTotalClickable ? ' data-roll-action-total="true"' : '';
+  const actionTotalTitle = actionTotalClickable
+    ? (resolvedActionRoll
+      ? `Action Total: ${resolvedActionRoll.resolvedActions} (${actionTotal}, ${resolvedActionRoll.direction}) — Cliquer pour relancer Fighting`
+      : `Action Total (${actionTotal}): Cliquer pour lancer Fighting (Blanc/Vert = ${actionTotalInfo.roundDown}, Jaune+ = ${actionTotalInfo.roundUp})`)
+    : '';
+  const actionTotalTitleAttr = actionTotalTitle ? ` title="${esc(actionTotalTitle)}"` : '';
+  const actionTotalDisplayValue = resolvedActionRoll ? resolvedActionRoll.resolvedActions : actionTotal;
+  const actionTotalRawText = resolvedActionRoll ? `(${actionTotal})` : '';
 
   return `<div class="stats-page-layout">
     <div class="stats-left-panel">
@@ -4471,8 +4656,8 @@ function statsPage(character) {
         <div class="excel-initiative-block">
           <!-- Col 1-4: Action Total, Full Restante, Free Restante, Free Block, Combo -->
           <div class="actions-summary-col">
-            <div class="excel-cell bg-peach text-bold label-cell actions-total-label actions-row-divider">Action Total</div>
-            <div class="excel-cell bg-peach text-bold calc-cell actions-row-end actions-row-divider"><span class="auto-value" id="calc-action-total">${actionTotal}</span></div>
+            <div class="excel-cell bg-peach text-bold label-cell actions-total-label actions-row-divider action-total-cell${actionTotalClasses}"${actionTotalAttrs}${actionTotalTitleAttr}>Action Total</div>
+            <div class="excel-cell bg-peach text-bold calc-cell actions-row-end actions-row-divider action-total-cell${actionTotalClasses}"${actionTotalAttrs}${actionTotalTitleAttr}><span class="auto-value" id="calc-action-total">${actionTotalDisplayValue}</span><span class="action-total-raw" id="calc-action-total-raw">${actionTotalRawText}</span></div>
 
             <div class="excel-cell bg-peach text-bold label-cell actions-row-divider">Full Restante</div>
             <div class="excel-cell bg-light input-cell actions-row-divider">${editable('stats.FullRestante', fullRestante, 'stat-input-cell', '0')}</div>
@@ -4531,7 +4716,12 @@ function updateStatsCalculations() {
   const manaPoolTotal = intelligence + wisdom + intuition + psyche;
   const statSum = fighting + strength + agility + endurance + speed + intelligence + wisdom + intuition + psyche;
   const karmaLevel = Math.floor(statSum / 9);
-  const actionTotal = (Math.floor((statSum / 90) * 10) / 10).toFixed(1);
+  const actionTotalInfo = computeActionTotalInfo(statSum);
+  const actionTotal = actionTotalInfo.formatted;
+  if (character.data?.actionTotalRoll && (!actionTotalInfo.canRollRounding || character.data.actionTotalRoll.rawTenths !== actionTotalInfo.rawTenths)) {
+    delete character.data.actionTotalRoll;
+  }
+  const resolvedActionRoll = getResolvedActionTotalRoll(character, actionTotalInfo);
 
   const moveEl = app.querySelector('#calc-movement');
   if (moveEl) moveEl.textContent = movement;
@@ -4569,7 +4759,27 @@ function updateStatsCalculations() {
   }
 
   const actEl = app.querySelector('#calc-action-total');
-  if (actEl) actEl.textContent = actionTotal;
+  if (actEl) actEl.textContent = resolvedActionRoll ? resolvedActionRoll.resolvedActions : actionTotal;
+  const actRawEl = app.querySelector('#calc-action-total-raw');
+  if (actRawEl) actRawEl.textContent = resolvedActionRoll ? `(${actionTotal})` : '';
+  const actionTotalClickable = actionTotalInfo.canRollRounding;
+  const actionTotalBlinking = actionTotalClickable && !resolvedActionRoll;
+  const actionTotalTitle = actionTotalClickable
+    ? (resolvedActionRoll
+      ? `Action Total: ${resolvedActionRoll.resolvedActions} (${actionTotal}, ${resolvedActionRoll.direction}) — Cliquer pour relancer Fighting`
+      : `Action Total (${actionTotal}): Cliquer pour lancer Fighting (Blanc/Vert = ${actionTotalInfo.roundDown}, Jaune+ = ${actionTotalInfo.roundUp})`)
+    : '';
+  app.querySelectorAll('.action-total-cell').forEach((cell) => {
+    cell.classList.toggle('action-total-clickable', actionTotalClickable);
+    cell.classList.toggle('action-total-blink', actionTotalBlinking);
+    if (actionTotalClickable) {
+      cell.dataset.rollActionTotal = 'true';
+      cell.title = actionTotalTitle;
+    } else {
+      delete cell.dataset.rollActionTotal;
+      cell.title = '';
+    }
+  });
 
   const selectedWIdx = character.data?.quickAccessWeaponSlot ?? (Array.isArray(character?.data?.quickAccessWeaponSlots) ? character.data.quickAccessWeaponSlots[0] : 0);
   const weaponInfo = getSelectedWeaponDamageInfo(character, selectedWIdx);
@@ -6501,7 +6711,9 @@ async function initialise() {
             rollInfo.columnShift || 0,
             rollInfo.vsIntensity ?? null,
             appliedQuickAccessD100Mode,
-            appliedQuickAccessD100Mode ? rawDie : null
+            appliedQuickAccessD100Mode ? rawDie : null,
+            rollInfo.actionTotalRoll || null,
+            rollInfo.characterId || null
           );
         }
       } else {
@@ -6679,6 +6891,14 @@ function bindEvents() {
       if (stat) {
         rollDicePlus(stat);
       }
+    });
+  });
+  app.querySelectorAll('.action-total-cell').forEach((cell) => {
+    cell.addEventListener('click', (e) => {
+      if (cell.dataset.rollActionTotal !== 'true') return;
+      e.preventDefault();
+      e.stopPropagation();
+      rollActionTotalFighting();
     });
   });
   app.querySelectorAll('[data-qa-universal-roll]').forEach((btn) => {
