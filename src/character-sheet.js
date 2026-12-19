@@ -2831,7 +2831,17 @@ function playNaturalRollCritSound(roll, rollId) {
   }
 }
 
-function playWrongAnswerSound() {
+const playedWrongSoundIds = new Set();
+
+function playWrongAnswerSound(broadcast = true, soundId = null) {
+  const effectiveSoundId = soundId || `wrong_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+  if (playedWrongSoundIds.has(effectiveSoundId)) return;
+  playedWrongSoundIds.add(effectiveSoundId);
+  if (playedWrongSoundIds.size > 50) {
+    const oldest = playedWrongSoundIds.values().next().value;
+    if (oldest) playedWrongSoundIds.delete(oldest);
+  }
+
   try {
     const audio = new Audio(wrongAnswerUrl);
     audio.volume = 0.75;
@@ -2843,6 +2853,16 @@ function playWrongAnswerSound() {
     }
   } catch (err) {
     console.warn('Wrong answer audio playback initialization failed:', err);
+  }
+
+  if (broadcast && OBR.isAvailable && OBR.broadcast) {
+    try {
+      OBR.broadcast.sendMessage('terranova/sound-effect', {
+        sound: 'wrong-answer',
+        soundId: effectiveSoundId,
+        timestamp: Date.now()
+      }, { destination: 'ALL' });
+    } catch (e) {}
   }
 }
 
@@ -7148,6 +7168,13 @@ async function initialise() {
         }
 
         render();
+      }
+    });
+
+    OBR.broadcast.onMessage('terranova/sound-effect', (event) => {
+      const data = event.data;
+      if (data?.sound === 'wrong-answer') {
+        playWrongAnswerSound(false, data.soundId || null);
       }
     });
   }
