@@ -2815,7 +2815,23 @@ function playNaturalRollCritSound(roll, rollId) {
 }
 
 function rollResultBannerHtml() {
-  if (!activeRollResult) return '';
+  if (!activeRollResult) {
+    return `<div class="roll-result-banner banner-idle">
+      <div class="roll-result-info">
+        <div class="roll-result-title roll-scroll-viewport">
+          <span class="roll-scroll-track">
+            <span class="roll-char-name">Dernier jet</span>
+          </span>
+        </div>
+        <div class="roll-result-detail roll-scroll-viewport">
+          <span class="roll-scroll-track">Aucun jet de dé effectué pour le moment</span>
+        </div>
+      </div>
+      <div class="roll-result-outcome outcome-idle">
+        <span class="roll-scroll-viewport"><span class="roll-scroll-track">En attente</span></span>
+      </div>
+    </div>`;
+  }
 
   if (activeRollResult.type === 'damage') {
     const bonusStr = activeRollResult.flatBonus >= 0 ? `+ ${activeRollResult.flatBonus}` : `- ${Math.abs(activeRollResult.flatBonus)}`;

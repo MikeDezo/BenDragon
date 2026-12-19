@@ -2696,9 +2696,21 @@ body.col-resizing * {
   border-radius: 4px;
   background: #fdfcf9;
   box-shadow: 0 4px 14px rgba(0,0,0,0.08);
-  animation: slideInDown 0.22s ease-out;
   position: relative;
   font-family: 'DM Mono', monospace;
+}
+
+.roll-result-banner.banner-idle {
+  background: #f5f3ec;
+  border-color: #c2bfb2;
+  box-shadow: none;
+}
+.roll-result-banner.banner-idle .roll-char-name {
+  color: var(--muted);
+}
+.roll-result-banner.banner-idle .roll-result-detail {
+  color: var(--muted);
+  font-style: italic;
 }
 
 @keyframes slideInDown {
@@ -2842,6 +2854,11 @@ body.col-resizing * {
 .outcome-white {
   background: #8a8f86;
   color: #ffffff;
+}
+.outcome-idle {
+  background: #dcd8ca;
+  color: #6b6e66;
+  box-shadow: none;
 }
 
 .roll-result-close {
