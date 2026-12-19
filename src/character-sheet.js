@@ -2893,12 +2893,27 @@ function addRollToHistory(roll) {
   queueSave(300);
 }
 
+function resetActionTotalRollForCharacter(characterId, charName = null) {
+  const charEntry = Object.entries(state.characters).find(
+    ([id, c]) => (characterId && id === characterId) || (!characterId && charName && c.name === charName)
+  );
+  const targetChar = charEntry ? charEntry[1] : null;
+  if (!targetChar?.data?.actionTotalRoll) return false;
+  delete targetChar.data.actionTotalRoll;
+  targetChar.updatedAt = Date.now();
+  state.updatedAt = Date.now();
+  queueSave(300);
+  return true;
+}
+
 function recordInitiative(characterId, charName, playerName, isAssigned, label, bonus, d12, total) {
   state.initiativeTracker ??= {};
   const charEntry = Object.entries(state.characters).find(([id, c]) => id === characterId || c.name === charName);
   const effectiveId = characterId || (charEntry ? charEntry[0] : (charName || 'unknown'));
   const effectiveAssigned = charEntry ? Boolean(charEntry[1].ownerId) : Boolean(isAssigned);
   const inCombat = charEntry ? (charEntry[1].data?.inCombat !== false) : true;
+
+  resetActionTotalRollForCharacter(effectiveId, charName);
 
   state.initiativeTracker[effectiveId] = {
     characterId: effectiveId,
@@ -3781,6 +3796,10 @@ async function rollInitiative(label, bonusVal) {
   const bonus = parseInt(bonusVal) || 0;
   const charName = character?.name || 'Character';
 
+  if (resetActionTotalRollForCharacter(charId, charName)) {
+    render();
+  }
+
   const rollId = `roll_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
   const timestamp = Date.now();
   let playerId = 'local-player';
@@ -3854,6 +3873,10 @@ async function rollInitiativeForCharacter(charId, label, bonusVal) {
   const character = state.characters[charId];
   const charName = character?.name || 'Character';
   const bonus = parseInt(bonusVal) || 0;
+
+  if (resetActionTotalRollForCharacter(charId, charName)) {
+    render();
+  }
 
   const rollId = `roll_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
   const timestamp = Date.now();
@@ -4656,7 +4679,7 @@ function statsPage(character) {
         <div class="excel-initiative-block">
           <!-- Col 1-4: Action Total, Full Restante, Free Restante, Free Block, Combo -->
           <div class="actions-summary-col">
-            <div class="excel-cell bg-peach text-bold label-cell actions-total-label actions-row-divider action-total-cell${actionTotalClasses}"${actionTotalAttrs}${actionTotalTitleAttr}>Action Total</div>
+            <div class="excel-cell bg-peach text-bold label-cell actions-total-label actions-row-divider">Action Total</div>
             <div class="excel-cell bg-peach text-bold calc-cell actions-row-end actions-row-divider action-total-cell${actionTotalClasses}"${actionTotalAttrs}${actionTotalTitleAttr}><span class="auto-value" id="calc-action-total">${actionTotalDisplayValue}</span><span class="action-total-raw" id="calc-action-total-raw">${actionTotalRawText}</span></div>
 
             <div class="excel-cell bg-peach text-bold label-cell actions-row-divider">Full Restante</div>

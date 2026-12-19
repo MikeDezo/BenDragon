@@ -4,12 +4,14 @@ import { resolveUniversalRoll } from '../src/universal-chart-data.js';
 
 const source = fs.readFileSync(new URL('../src/character-sheet.js', import.meta.url), 'utf8');
 
-function loadFunction(name, nextFunction) {
+function loadFunction(name, nextFunction, dependencies = {}) {
   const start = source.indexOf(`function ${name}(`);
   const end = source.indexOf(`\nfunction ${nextFunction}(`, start);
   assert.notEqual(start, -1, `Expected to find ${name} in character-sheet.js`);
   assert.notEqual(end, -1, `Expected to find ${nextFunction} after ${name}`);
-  return new Function(`${source.slice(start, end)}; return ${name};`)();
+  const names = Object.keys(dependencies);
+  const values = Object.values(dependencies);
+  return new Function(...names, `${source.slice(start, end)}; return ${name};`)(...values);
 }
 
 const computeActionTotalInfo = loadFunction('computeActionTotalInfo', 'resolveActionTotalRounding');
@@ -86,5 +88,29 @@ const char = {
 assert.equal(getResolvedActionTotalRoll(char, computeActionTotalInfo(234))?.resolvedActions, 3);
 assert.equal(getResolvedActionTotalRoll(char, computeActionTotalInfo(243)), null);
 assert.equal(getResolvedActionTotalRoll(char, computeActionTotalInfo(216)), null);
+
+// Initiative roll resets saved actionTotalRoll back to raw Action Total
+let saveCalls = 0;
+const mockState = {
+  characters: {
+    hero1: {
+      name: 'Hero',
+      updatedAt: 0,
+      data: {
+        actionTotalRoll: { rawTenths: 26, resolvedActions: 3, direction: 'Round Up', outcomeType: 'yellow' }
+      }
+    }
+  },
+  updatedAt: 0
+};
+const resetActionTotalRollForCharacter = loadFunction('resetActionTotalRollForCharacter', 'recordInitiative', {
+  state: mockState,
+  queueSave: () => { saveCalls += 1; }
+});
+assert.equal(resetActionTotalRollForCharacter('hero1', 'Hero'), true);
+assert.equal(mockState.characters.hero1.data.actionTotalRoll, undefined);
+assert.equal(saveCalls, 1);
+assert.equal(getResolvedActionTotalRoll(mockState.characters.hero1, computeActionTotalInfo(234)), null);
+assert.equal(resetActionTotalRollForCharacter('hero1', 'Hero'), false);
 
 console.log('✅ Action Total rounding tests passed.');
