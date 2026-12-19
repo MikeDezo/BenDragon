@@ -222,11 +222,20 @@ button { color: inherit; }
   letter-spacing: 0.02em;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  width: calc(215px * var(--font-scale, 1));
+  min-width: calc(215px * var(--font-scale, 1));
+  max-width: calc(215px * var(--font-scale, 1));
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .cloud-status-pulse {
   width: 6px;
   height: 6px;
+  flex-shrink: 0;
   border-radius: 50%;
   background: var(--borealis-aurora-cyan);
   box-shadow: 0 0 6px var(--borealis-aurora-cyan);
@@ -4042,7 +4051,7 @@ body.col-resizing * {
   .sheet-body { padding: 14px; }
   .sheet-controls { padding: 10px 14px; }
   .sheet-meta-status-row { width: 100%; justify-content: flex-start; }
-  .cloud-status { margin-left: 0; width: auto; }
+  .cloud-status { margin-left: 0; }
   .formula-reference-popover { left: 0; right: auto; }
   .formula-reference-group ul { grid-template-columns: 1fr; }
   .info-layout { grid-template-columns: 1fr; }
