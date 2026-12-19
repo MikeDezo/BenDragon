@@ -17,10 +17,11 @@ function loadFunction(name, nextFunction, dependencies = {}) {
 const getCharacterStatSum = loadFunction('getCharacterStatSum', 'isBlockSkillName');
 const isBlockSkillName = loadFunction('isBlockSkillName', 'isDefensiveActionName');
 const isDefensiveActionName = loadFunction('isDefensiveActionName', 'parseActionCostType');
-const parseActionCostType = loadFunction('parseActionCostType', 'consumeCharacterAction', {
+const parseActionCostType = loadFunction('parseActionCostType', 'getRemainingActionInfo', {
   isBlockSkillName,
   isDefensiveActionName
 });
+const getRemainingActionInfo = loadFunction('getRemainingActionInfo', 'consumeCharacterAction');
 const computeActionTotalInfo = loadFunction('computeActionTotalInfo', 'resolveActionTotalRounding');
 const resolveActionTotalRounding = loadFunction('resolveActionTotalRounding', 'getResolvedActionTotalRoll');
 const getResolvedActionTotalRoll = loadFunction('getResolvedActionTotalRoll', 'displayAndAnnounceRollResult');
@@ -224,5 +225,17 @@ assert.equal(resetActionTotalRollForCharacter('hero1', 'Hero', 'ini_3'), true);
 assert.equal(mockState.characters.hero1.data.stats.FreeBlock, '0');
 assert.equal(grantWeaponComboIfEligible(mockState.characters.hero1), false);
 assert.equal(mockState.characters.hero1.data.stats.Combo, '0');
+
+// Remaining action availability checks block rolls when requested action pool is 0
+assert.equal(getRemainingActionInfo(mockState.characters.hero1, 'full').available, true);
+assert.equal(getRemainingActionInfo(mockState.characters.hero1, 'free').available, true);
+assert.equal(getRemainingActionInfo(mockState.characters.hero1, 'free-block').available, false);
+assert.equal(getRemainingActionInfo(mockState.characters.hero1, 'combo').available, false);
+assert.equal(getRemainingActionInfo(mockState.characters.hero1, null).available, true);
+assert.equal(getRemainingActionInfo(mockState.characters.hero1, null).required, false);
+mockState.characters.hero1.data.stats.FullRestante = '0';
+mockState.characters.hero1.data.stats.FreeRestante = '0';
+assert.equal(getRemainingActionInfo(mockState.characters.hero1, 'full').available, false);
+assert.equal(getRemainingActionInfo(mockState.characters.hero1, 'free').available, false);
 
 console.log('✅ Action Total rounding & remaining actions tests passed.');

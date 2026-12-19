@@ -4,6 +4,7 @@ import { chartRankCodes, chartRankNames, chartRankValues, chartStatRanges, chart
 import { convertGoogleSheetUrlToXlsx, readWorkbookFromData, parseWorkbookToCharacterData, mergeCharacterData } from './sheet-importer.js';
 import sadhornUrl from '../sounds/sadhorn.mp3';
 import wowUrl from '../sounds/wow.mp3';
+import wrongAnswerUrl from '../sounds/wrong-answer-sound-effect.mp3';
 
 const tabs = [
   'Infos', 'Stats', 'Action Types', 'Skills', 'Spell', 'Specialisations',
@@ -2830,6 +2831,21 @@ function playNaturalRollCritSound(roll, rollId) {
   }
 }
 
+function playWrongAnswerSound() {
+  try {
+    const audio = new Audio(wrongAnswerUrl);
+    audio.volume = 0.75;
+    const playPromise = audio.play();
+    if (playPromise !== undefined) {
+      playPromise.catch((err) => {
+        console.warn('Wrong answer audio playback was prevented by browser policy or error:', err);
+      });
+    }
+  } catch (err) {
+    console.warn('Wrong answer audio playback initialization failed:', err);
+  }
+}
+
 function rollResultBannerHtml() {
   if (!activeRollResult) {
     return `<div class="roll-result-banner banner-idle">
@@ -3027,6 +3043,28 @@ function parseActionCostType(actionType, { kind = '', name = '', skillType = '',
     return 'full';
   }
   return null;
+}
+
+function getRemainingActionInfo(character, costType) {
+  const metaByCost = {
+    full: { field: 'FullRestante', label: 'Full' },
+    free: { field: 'FreeRestante', label: 'Free' },
+    'free-block': { field: 'FreeBlock', label: 'Free Block' },
+    combo: { field: 'Combo', label: 'Combo' }
+  };
+  const meta = metaByCost[costType];
+  if (!meta) {
+    return { required: false, available: true, remaining: null, field: null, label: null };
+  }
+  const remaining = parseInt(character?.data?.stats?.[meta.field], 10);
+  const safeRemaining = Number.isFinite(remaining) ? remaining : 0;
+  return {
+    required: true,
+    available: safeRemaining > 0,
+    remaining: safeRemaining,
+    field: meta.field,
+    label: meta.label
+  };
 }
 
 function consumeCharacterAction(character, costType) {
@@ -7264,6 +7302,15 @@ function bindEvents() {
               isFreeBlock: useFreeBlock
             })
             : (btn.dataset.qaActionCost || null);
+        const character = currentCharacter();
+        const actionCheck = getRemainingActionInfo(character, actionCostType);
+        if (actionCheck.required && !actionCheck.available) {
+          playWrongAnswerSound();
+          if (OBR.isAvailable && OBR.notification?.show) {
+            OBR.notification.show(`Aucune action ${actionCheck.label} restante (0).`, 'WARNING');
+          }
+          return;
+        }
         const statIsDependent = btn.dataset.statName?.trim().toLowerCase() === 'depend';
         const focusCostIsDependent = btn.dataset.focusCostDependent === 'true';
         if (statIsDependent || focusCostIsDependent) {
@@ -7288,7 +7335,6 @@ function bindEvents() {
             quickAccessVsIntensity = '';
             if (intensityInput) intensityInput.value = '';
           }
-          const character = currentCharacter();
           let rollName = name;
           let needsRender = false;
           if (useCombo) {
@@ -7388,6 +7434,15 @@ function bindEvents() {
         const expression = translateFormula(pendingRoll.expression, variables) || pendingRoll.expression;
         rollFormulaEffect(pendingRoll.name, pendingRoll.tierLabel, expression);
       } else {
+        const actionCheck = getRemainingActionInfo(character, pendingRoll.actionCostType);
+        if (actionCheck.required && !actionCheck.available) {
+          playWrongAnswerSound();
+          if (OBR.isAvailable && OBR.notification?.show) {
+            OBR.notification.show(`Aucune action ${actionCheck.label} restante (0).`, 'WARNING');
+          }
+          render();
+          return;
+        }
         let needsRender = false;
         if (pendingRoll.useFreeBlock && quickAccessFreeBlock) {
           quickAccessFreeBlock = false;
